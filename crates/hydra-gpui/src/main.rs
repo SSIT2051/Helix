@@ -316,6 +316,16 @@ fn main() {
     // the games' visibility fields migrate once, before anything reads or
     // writes the games (after the first run it is one key read)
     hydra_core::game_visibility_migration::run_startup_migration(&db);
+    {
+        let db = db.clone();
+        std::thread::spawn(
+            move || match hydra_core::local_sources::refresh_due(&db, 7) {
+                Ok(count) if count > 0 => log::info!("Refreshed {count} local download sources"),
+                Ok(_) => {}
+                Err(error) => log::warn!("Weekly local source refresh: {error}"),
+            },
+        );
+    }
 
     // The library is read on a worker while the window opens.
     let (lib_tx, lib_rx) = futures::channel::oneshot::channel();

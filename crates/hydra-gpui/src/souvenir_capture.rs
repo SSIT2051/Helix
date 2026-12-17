@@ -81,8 +81,7 @@ pub fn capture(request: SouvenirRequest, current: &dyn Fn() -> bool) -> bool {
         return false;
     };
     let prefs = service.preferences();
-    if !souvenirs_enabled(&prefs) || !hydra_core::subscription::has_active_subscription(&service.db)
-    {
+    if !souvenirs_enabled(&prefs) {
         return false;
     }
     let client_id = uuid::Uuid::new_v4().to_string();

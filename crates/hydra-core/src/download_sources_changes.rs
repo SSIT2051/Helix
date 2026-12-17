@@ -260,7 +260,9 @@ pub fn migrate(db: &Db, api: &HydraApi, dry_run: bool) {
     let entries: Vec<(String, Map<String, Value>)> =
         db.entries(keys::DOWNLOAD_SOURCES).unwrap_or_default();
     for (key, source) in entries {
-        if source.get("isRemote").and_then(Value::as_bool) == Some(true) {
+        if source.get("isRemote").and_then(Value::as_bool) == Some(true)
+            || source.get("local").and_then(Value::as_bool) == Some(true)
+        {
             continue;
         }
         let url = source.get("url").cloned().unwrap_or(Value::Null);
@@ -303,7 +305,11 @@ pub fn migrate(db: &Db, api: &HydraApi, dry_run: bool) {
 /// the catalogue filters by.
 pub fn sync(db: &Db, api: &HydraApi) -> Result<(), String> {
     let stored: Vec<Value> = db.values(keys::DOWNLOAD_SOURCES).unwrap_or_default();
-    let ids: Vec<Value> = stored.iter().filter_map(|s| s.get("id").cloned()).collect();
+    let ids: Vec<Value> = stored
+        .iter()
+        .filter(|s| !crate::local_sources::is_local(s))
+        .filter_map(|s| s.get("id").cloned())
+        .collect();
     if ids.is_empty() {
         return Ok(());
     }

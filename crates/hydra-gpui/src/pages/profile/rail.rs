@@ -382,7 +382,7 @@ impl ProfilePage {
             )
     }
 
-    /// A stat the profile hides: the link opens the Hydra Cloud modal on `feature`.
+    /// A stat the profile hides, with a hint on how to show it.
     fn stat_link(
         title: SharedString,
         link: SharedString,
@@ -420,7 +420,6 @@ impl ProfilePage {
                     .items_center()
                     .text_size(px(11.67))
                     .text_color(hex(theme::WARNING))
-                    .cursor_pointer()
                     .map(|d| {
                         crate::custom_theme::apply::surface(
                             d,
@@ -434,7 +433,6 @@ impl ProfilePage {
                             crate::custom_theme::slot::USER_STATS_LINK,
                         )
                     })
-                    .on_click(move |_, _, _| crate::hydra_cloud::show(feature))
                     .child(
                         div()
                             .map(|d| {

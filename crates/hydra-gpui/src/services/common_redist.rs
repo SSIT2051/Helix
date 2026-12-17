@@ -122,7 +122,7 @@ pub fn download(dir: &Path) -> Result<(), String> {
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let http = reqwest::blocking::Client::builder()
-        .user_agent(concat!("Hydra/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Helix/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(10 * 60))
         .build()
         .map_err(|e| e.to_string())?;

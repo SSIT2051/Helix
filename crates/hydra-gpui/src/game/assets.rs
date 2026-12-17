@@ -172,8 +172,8 @@ fn signed_in() -> bool {
     app::api().is_logged_in()
 }
 
-fn subscriber(cx: &App) -> bool {
-    app::session(cx).read(cx).has_subscription && signed_in()
+fn subscriber(_cx: &App) -> bool {
+    signed_in()
 }
 
 fn refresh(cx: &mut App) {
@@ -1899,7 +1899,6 @@ pub(crate) fn panel(
     }
     let custom = shop == "custom";
     let signed_in = signed_in();
-    let subscription_notice = !custom && !app::session(cx).read(cx).has_subscription;
     let mut out = div()
         .flex()
         .flex_col()
@@ -1940,33 +1939,6 @@ pub(crate) fn panel(
         );
     }
     out = out.child(preview_box(&snap));
-    // .subscription-required-button (margin-top 8px)
-    if subscription_notice {
-        out = out.child(
-            div().pt(px(8.)).flex().justify_center().child(
-                div()
-                    .id("asset-subscription")
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .text_center()
-                    .cursor_pointer()
-                    .text_size(px(theme::BODY_SIZE))
-                    .text_color(hex(theme::WARNING))
-                    .hover(|s| s.underline())
-                    .on_click(|_, _, _| crate::hydra_cloud::show("customization"))
-                    .child(
-                        svg()
-                            .path(icon("alert"))
-                            .size(px(14.))
-                            .flex_none()
-                            .text_color(hex(theme::WARNING)),
-                    )
-                    .child(div().min_w_0().child(t("sidebar.custom_assets_not_sync"))),
-            ),
-        );
-    }
     if !custom && !signed_in {
         out = out.child(
             div()

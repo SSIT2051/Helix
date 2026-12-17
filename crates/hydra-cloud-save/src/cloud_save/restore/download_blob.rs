@@ -10,7 +10,7 @@ use super::validation::{validate_hash, validate_path_component, validate_size};
 
 fn build_paths(temp_root: &str, snapshot_id: &str, hash: &str) -> (PathBuf, PathBuf) {
     let directory = Path::new(temp_root)
-        .join("hydra-cloud-saves")
+        .join("helix-cloud-saves")
         .join(snapshot_id);
     (
         directory.join(format!("{hash}.blob")),
@@ -142,7 +142,7 @@ pub async fn cleanup_restore_temp_snapshot(
         return Err(Error::from_reason("cloud_save_invalid_restore_temp_root"));
     }
     let directory = Path::new(&temp_root)
-        .join("hydra-cloud-saves")
+        .join("helix-cloud-saves")
         .join(snapshot_id);
     match tokio::fs::remove_dir_all(directory).await {
         Ok(()) => Ok(()),

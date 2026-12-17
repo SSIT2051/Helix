@@ -407,6 +407,7 @@ pub fn download_sources(db: &Db) -> Vec<Value> {
 pub fn search_body(f: &Filters, page: usize, classics: bool, sources: &[Value]) -> Value {
     let ids: Vec<Value> = sources
         .iter()
+        .filter(|v| !hydra_core::local_sources::is_local(v))
         .filter_map(|v| v.get("id").cloned())
         .collect();
     search_body_at(

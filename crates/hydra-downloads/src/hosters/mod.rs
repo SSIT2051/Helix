@@ -3,6 +3,7 @@
 //! FileKeeper).
 
 pub mod datanodes;
+pub mod direct;
 pub mod filekeeper;
 pub mod fuckingfast;
 pub mod gofile;

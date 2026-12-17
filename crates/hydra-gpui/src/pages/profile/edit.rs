@@ -185,10 +185,8 @@ impl ProfilePage {
         ok
     }
 
-    /// Picks the avatar: animated pictures keep their frames for subscribers
-    /// and become a still otherwise; then the crop.
+    /// Picks the avatar, then the crop.
     fn pick_avatar(&mut self, cx: &mut Context<Self>) {
-        let subscriber = app::session(cx).read(cx).has_subscription;
         // the dialog filter's name: "Image" (not translated)
         let label = "Image".to_string();
         let weak = cx.entity().downgrade();
@@ -202,12 +200,7 @@ impl ProfilePage {
                         .add_filter(&label, &["jpg", "jpeg", "png", "apng", "gif", "webp"])
                         .pick_file()?,
                 };
-                let meta = profile_image::metadata(&path);
-                Some(if meta.is_animated && !subscriber {
-                    profile_image::process(&path)
-                } else {
-                    Ok(path)
-                })
+                Some(Ok(path))
             },
             move |picked, cx| {
                 let Some(source) = picked else { return };
@@ -536,14 +529,10 @@ impl ProfilePage {
             .into_any_element()
     }
 
-    /// The banner button: Hydra Cloud first, then the picker, or the menu
-    /// (replace / remove) when there is a banner.
+    /// The banner button: the picker, or the menu (replace / remove) when
+    /// there is a banner.
     pub(super) fn banner_clicked(&mut self, cx: &mut Context<Self>) {
         if self.edit.banner_uploading {
-            return;
-        }
-        if !app::session(cx).read(cx).has_subscription {
-            crate::hydra_cloud::show("customization");
             return;
         }
         let has_banner = self

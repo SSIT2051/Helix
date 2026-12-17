@@ -350,14 +350,12 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
             .child(
                 div()
                     .text_color(hex(theme::BODY))
-                    .child(crate::app::tr("hydra_cloud.hydra_cloud_feature_found")),
+                    .child(crate::app::tr("cloud_save.setup_required")),
             )
             .child(
                 button("game-emu-learn-more", ButtonTheme::Primary)
-                    .label(crate::app::tr("hydra_cloud.learn_more"))
-                    .on_click(|_, _, _| {
-                        crate::services::checkout::open_checkout(Default::default())
-                    }),
+                    .label(crate::app::tr("cloud_save.open_settings"))
+                    .on_click(|_, _, cx| crate::shell::navigate("/settings?tab=cloud_save", cx)),
             )
             .into_any_element();
     }

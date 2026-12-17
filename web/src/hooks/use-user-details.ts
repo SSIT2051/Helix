@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { useAppDispatch, useAppSelector } from "./redux";
 import {
   setProfileBackground,
@@ -156,10 +156,8 @@ export function useUserDetails() {
   const unblockUser = (userId: string) =>
     bridge.hydraApi.post(`/users/${userId}/unblock`);
 
-  const hasActiveSubscription = useMemo(() => {
-    const expiresAt = new Date(userDetails?.subscription?.expiresAt ?? 0);
-    return expiresAt > new Date();
-  }, [userDetails]);
+  // Cloud features are free in Helix.
+  const hasActiveSubscription = true;
 
   return {
     userDetails,

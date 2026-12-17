@@ -945,7 +945,7 @@ fn dolphin_platform_label(platform: &str) -> Option<&'static str> {
     }
 }
 
-/// The cloud saves section (nothing while a subscriber has no saves).
+/// The cloud saves section (nothing while a configured provider has no saves).
 fn cloud_saves_section(system: &str, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let width = CLOUD_WIDTH.with(|w| w.get());
     if !super::subscribed(cx) {
@@ -993,15 +993,15 @@ fn cloud_saves_section(system: &str, window: &mut Window, cx: &mut App) -> Optio
                                         .text_size(px(16.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(hex(theme::MUTED))
-                                        .child(crate::app::tr(
-                                            "hydra_cloud.hydra_cloud_feature_found",
-                                        )),
+                                        .child(crate::app::tr("cloud_save.setup_required")),
                                 )
                                 .child(
                                     button("cloud-locked-learn-more", ButtonTheme::Outline)
-                                        .glyph("hydra-logo", 16.)
-                                        .label(crate::app::tr("hydra_cloud.learn_more"))
-                                        .on_click(|_, _, _| crate::hydra_cloud::show("backup")),
+                                        .glyph("cloud", 16.)
+                                        .label(crate::app::tr("cloud_save.open_settings"))
+                                        .on_click(|_, _, cx| {
+                                            crate::shell::navigate("/settings?tab=cloud_save", cx)
+                                        }),
                                 ),
                         ),
                 )

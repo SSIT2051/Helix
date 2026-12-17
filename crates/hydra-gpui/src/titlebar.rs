@@ -1,8 +1,7 @@
 //! The 40px title bar: the Hydra mark and the navigation arrows over the
 //! sidebar, the library search, and the Windows caption buttons (hit-tested
 //! by Windows itself, so snap layouts work).
-//! No wordmark or version badge: the mark is the plain white logo, or the
-//! moving cloud one (cloud_mark.rs) for Hydra Cloud subscribers.
+//! No wordmark or version badge: the mark is the plain white logo.
 //! On Linux the window has client-side decorations: the bar moves the window
 //! (double-click maximizes) and the buttons call GPUI's window actions.
 //! On macOS the traffic lights are the window controls: main.rs centers them
@@ -106,7 +105,7 @@ pub struct TitleBar {
     search: Entity<EditableTextState>,
     search_focus: FocusHandle,
     debounce: Option<Task<()>>,
-    /// Hydra Cloud subscribers' mark; None draws the white one.
+    /// Reserved for a custom mark; None draws the white one.
     cloud_mark: Option<Entity<CloudMark>>,
     /// The update indicator right of the mark, and the room it has.
     update: Entity<UpdateIndicator>,
@@ -180,10 +179,7 @@ impl TitleBar {
                 cx.notify();
             }
         }));
-        // macOS draws no mark (the traffic lights take that corner)
-        let cloud_mark = (!cfg!(target_os = "macos")
-            && crate::data::cached_user(&shared.db).is_some_and(|u| u.has_subscription))
-        .then(|| cx.new(|cx| CloudMark::new(window, cx)));
+        let cloud_mark: Option<Entity<CloudMark>> = None;
         let sidebar_width = crate::data::SidebarFilters::stored(&shared.db).width;
         let update_room = Rc::new(Cell::new(0.0));
         let update = {

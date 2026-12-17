@@ -3,6 +3,7 @@
 
 pub(crate) mod account;
 mod appearance;
+mod cloud_save;
 pub(crate) mod compat;
 mod debrid;
 pub(crate) mod emulation;
@@ -55,6 +56,7 @@ fn categories(cx: &gpui::App) -> Vec<(&'static str, SharedString, &'static str)>
         ("general", tr("settings.general"), ""),
         ("downloads", tr("settings.downloads"), ""),
         ("download_sources", tr("settings.download_sources"), ""),
+        ("cloud_save", tr("settings.cloud_save"), ""),
         ("notifications", tr("settings.notifications"), ""),
         ("content_gameplay", tr("settings.content_gameplay"), ""),
     ];
@@ -79,6 +81,7 @@ fn category_icon(id: &str) -> &'static str {
         "general" => "gear",
         "downloads" => "download",
         "download_sources" => "link",
+        "cloud_save" => "cloud",
         "notifications" => "bell",
         "content_gameplay" => "play",
         "screenshots" => "camera",
@@ -127,7 +130,9 @@ pub struct SettingsPage {
     volume_bounds: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     volume_generation: u64,
     sources: Vec<Value>,
+    cloud: cloud_save::State,
     sources_loaded: bool,
+    sources_due_checked: bool,
     sources_syncing: bool,
     sources_removing: bool,
     sources_poll: Option<gpui::Task<()>>,
@@ -223,7 +228,9 @@ impl SettingsPage {
             volume_bounds: Default::default(),
             volume_generation: 0,
             sources: Vec::new(),
+            cloud: cloud_save::State::new(cx),
             sources_loaded: false,
+            sources_due_checked: false,
             sources_syncing: false,
             sources_removing: false,
             sources_poll: None,
@@ -1778,7 +1785,6 @@ impl SettingsPage {
             ("hideClassicsBookmark", "hide_classics_bookmark"),
             ("classicsUseHeroLayout", "classics_use_hero_layout"),
         ];
-        let subscribed = app::session(cx).read(cx).has_subscription;
         let souvenirs = pref_bool(&p, "enableAchievementSouvenirs");
         let screenshots = p
             .get("achievementScreenshotsPath")
@@ -1794,7 +1800,7 @@ impl SettingsPage {
             .get("achievementScreenshotsPath")
             .and_then(Value::as_str)
             .is_some_and(|s| !s.is_empty());
-        let can_change = subscribed && souvenirs;
+        let can_change = souvenirs;
         let content_rows = rows(self, &content, cx);
         // enableSteamAchievements has a guide link (question mark)
         let metadata = div()
@@ -1821,59 +1827,26 @@ impl SettingsPage {
                             .text_color(hex(theme::BODY)),
                     ),
             );
-        let souvenirs_row = if subscribed {
-            // id="achievement-souvenirs": where `#achievement-souvenirs` scrolls
-            let cell = self.souvenirs_toggle.clone();
-            if self.reveal_souvenirs {
-                self.reveal_souvenirs_toggle(cx);
-            }
-            div()
-                .relative()
-                .child(self.check(
-                    "enableAchievementSouvenirs",
-                    tr("settings.enable_achievement_souvenirs"),
-                    souvenirs,
-                    true,
-                    cx,
-                ))
-                .child(
-                    gpui::canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {})
-                        .absolute()
-                        .inset_0(),
-                )
-                .into_any_element()
-        } else {
-            // the paywalled checkbox and the Hydra Cloud badge
-            div()
-                .id("souvenirs-paywall")
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .cursor_pointer()
-                .on_click(|_, _, _| {
-                    crate::hydra_cloud::show("achievements");
-                })
-                .child(checkbox(
-                    "souvenirs-locked",
-                    false,
-                    tr("settings.enable_achievement_souvenirs"),
-                    true,
-                ))
-                .child(
-                    div()
-                        .px(px(8.))
-                        .rounded(px(4.))
-                        .bg(gpui::linear_gradient(
-                            270.,
-                            gpui::linear_color_stop(hex(0x0f7c68), 0.5),
-                            gpui::linear_color_stop(hex(0x2b4587), 1.0),
-                        ))
-                        .text_size(px(theme::SMALL_SIZE))
-                        .text_color(hex(0xffffff))
-                        .child("Hydra Cloud"),
-                )
-                .into_any_element()
-        };
+        // id="achievement-souvenirs": where `#achievement-souvenirs` scrolls
+        let cell = self.souvenirs_toggle.clone();
+        if self.reveal_souvenirs {
+            self.reveal_souvenirs_toggle(cx);
+        }
+        let souvenirs_row = div()
+            .relative()
+            .child(self.check(
+                "enableAchievementSouvenirs",
+                tr("settings.enable_achievement_souvenirs"),
+                souvenirs,
+                true,
+                cx,
+            ))
+            .child(
+                gpui::canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {})
+                    .absolute()
+                    .inset_0(),
+            )
+            .into_any_element();
         let screenshots_path = screenshots.clone();
         let library_rows = rows(self, &library, cx);
         let classics_rows = rows(self, &classics, cx);
@@ -2169,6 +2142,7 @@ impl Render for SettingsPage {
             "notifications" => Some(self.notifications(window, cx)),
             "content_gameplay" => Some(self.content(cx)),
             "download_sources" => Some(self.sources_panel(now, window, cx)),
+            "cloud_save" => Some(self.cloud.panel(window, cx)),
             "account_privacy" => Some(self.account_panel(window, cx)),
             "integrations" => Some(self.integrations_panel(now, window, cx)),
             "emulation" => Some(self.emulation_panel(window, cx)),

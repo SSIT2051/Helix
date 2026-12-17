@@ -39,7 +39,7 @@ interface Tags {
   robots: [name: string, content: string][];
 }
 
-const SITE_NAME = "Hydra";
+const SITE_NAME = "Helix";
 const THEME_COLOR = "#121212";
 const API_TIMEOUT_MS = 1500;
 const API_CACHE_TTL_SECONDS = 300;
@@ -48,7 +48,7 @@ const DEFAULT_IMAGE = {
   path: "/og-default.jpg",
   width: 1200,
   height: 630,
-  alt: "Hydra Launcher",
+  alt: "Helix Launcher",
 };
 
 const decodeSegment = (segment: string) => {

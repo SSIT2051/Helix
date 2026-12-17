@@ -23,11 +23,7 @@ export const sessionEvents = new Emitter<SessionEvents>();
 
 let currentUser: User | null = null;
 
-const hasActiveSubscription = () => {
-  const expiresAt = currentUser?.subscription?.expiresAt;
-  if (!expiresAt) return false;
-  return new Date(expiresAt).getTime() > Date.now();
-};
+const hasActiveSubscription = () => true;
 
 const persistUser = async (me: UserDetails | null) => {
   if (!me) {

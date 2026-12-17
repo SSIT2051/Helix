@@ -181,10 +181,11 @@ pub(crate) fn page_init_script() -> String {
 /// Open the modal for `feature`: "achievements", "backup",
 /// "achievements-points", "customization" or "vikingfile".
 pub fn show(feature: &str) {
-    let feature = feature.to_string();
-    crate::ui_thread::invoke(move |cx| show_now(feature, cx));
+    // Helix has no paid tier: keep the call sites but never open checkout.
+    log::info!("[Helix] subscription prompt suppressed for {feature}");
 }
 
+#[allow(dead_code)]
 fn show_now(feature: String, cx: &mut App) {
     let opening = with(|s| {
         s.feature = feature;

@@ -1,23 +1,24 @@
 <div align="center">
 
-[<img src="resources/icon.png" width="144"/>](https://hydralauncher.gg)
+<img src="resources/icon.png" width="144"/>
 
-  <h1 align="center">Hydra Launcher</h1>
+  <h1 align="center">Helix</h1>
 
   <p align="center">
-    <strong>Hydra Launcher is a gaming platform created to be the single tool that you need in order to manage your gaming library, from PC games to the classics.</strong>
+    <strong>Helix is a free, open game launcher for your whole library, from PC games to the classics. Cloud saves use storage you own.</strong>
   </p>
 
-[![build](https://img.shields.io/github/actions/workflow/status/hydralauncher/hydra/build.yml?branch=main)](https://github.com/hydralauncher/hydra/actions/workflows/build.yml)
-[![release](https://img.shields.io/github/v/release/hydralauncher/hydra)](https://github.com/hydralauncher/hydra/releases)
+  <p align="center">
+    Helix is a fork of <a href="https://github.com/hydralauncher/hydra">Hydra</a>. It keeps the launcher and removes the cloud paywall: saves go to a folder, WebDAV or an rclone remote that you control.
+  </p>
 
-![Hydra Launcher Home Page](docs/screenshot.png)
+![Helix Launcher Home Page](docs/screenshot.png)
 
 </div>
 
 ## Download
 
-Get Hydra for Windows and Linux at [hydralauncher.gg](https://hydralauncher.gg). There are no official macOS builds for now.
+Build Helix from this repository with the instructions in [docs/development.md](docs/development.md). There are no official macOS builds for now.
 
 ## Features
 
@@ -27,7 +28,7 @@ Get Hydra for Windows and Linux at [hydralauncher.gg](https://hydralauncher.gg).
 - Import your Steam library, playtime and achievements by connecting your Steam account
 - Link your Epic Games account to import, install and launch your Epic library
 - Scan your drives for games that are already installed
-- Track playtime for everything you launch through Hydra
+- Track playtime for everything you launch through Helix
 - Customize covers, heroes, logos and icons, or pick artwork from SteamGridDB
 - Create desktop and Steam shortcuts for any game
 
@@ -43,11 +44,11 @@ Get Hydra for Windows and Linux at [hydralauncher.gg](https://hydralauncher.gg).
 - Built-in download manager with a queue, pause and resume, seeding control and automatic extraction
 - Debrid service support for faster downloads
 
-### Hydra Classics
+### Helix Classics
 
-- Point Hydra at your ROM folders and get a matched library with covers, metadata and one-click play
+- Point Helix at your ROM folders and get a matched library with covers, metadata and one-click play
 - Works with DuckStation, PCSX2, RPCS3, shadPS4, PPSSPP, Dolphin and RetroArch, and can find or install them for you
-- Recomps: install community recompiled classics that run natively on PC, then point Hydra to your ROM and play
+- Recomps: install community recompiled classics that run natively on PC, then point Helix to your ROM and play
 
 ### Achievements
 
@@ -55,13 +56,12 @@ Get Hydra for Windows and Linux at [hydralauncher.gg](https://hydralauncher.gg).
 - Steam and Epic achievements merged into a single list per game
 - RetroAchievements integration for classic games, plus trophy tracking in RPCS3 and shadPS4
 
-### Hydra Cloud
+### Cloud Saves (your storage)
 
-- Save your game progress in the cloud, with automatic sync and conflict resolution
+- Save your game progress to a folder, WebDAV or an rclone remote that you control, with automatic sync and conflict resolution
 - Cloud saves for emulator games, memory cards included
-- Save your achievements on the cloud, then show and compare them with other users
-- Souvenirs: a screenshot saved at the moment an achievement unlocks
-- Animated profile pictures and banners
+- No subscription, no Helix server and no account required
+- Bring your own Google Drive, Dropbox, OneDrive, S3, Nextcloud, Synology or NAS
 
 ### Social
 
@@ -75,16 +75,66 @@ Get Hydra for Windows and Linux at [hydralauncher.gg](https://hydralauncher.gg).
 - Big Picture mode for controller-first play on the TV or a handheld
 - Decky Loader plugin for Steam Deck
 - Run Windows games on Linux through Proton and UMU, with per-game Proton versions, Wine prefixes, Winetricks, GameMode and MangoHud
-- [Custom themes](https://hydralauncher.gg/docs/custom-themes) with a built-in editor and a theme store
+- Custom themes with a built-in editor and a theme store
 - Available in more than 30 languages
+
+## Cloud saves
+
+Helix has no cloud subscription. Open **Settings -> Cloud Save** and pick where your saves go:
+
+- **Local folder or mounted drive** - a folder on this PC, an external drive or a network share.
+- **WebDAV** - Nextcloud, ownCloud, Synology, a VPS or a NAS. Use an app password, not your main account password.
+- **rclone** - Google Drive, Dropbox, OneDrive, S3, SFTP and [many more](https://rclone.org/). Install rclone, run `rclone config` once, then enter the remote name and an optional folder.
+
+The launcher talks to that storage directly. There is no Helix server in the middle, and saves stay in a folder you can back up, move or delete yourself. The **Test connection** button checks the provider before you rely on it.
+
+WebDAV passwords are sealed with the operating system's keyring through `hydra-safe-storage`; they are never written in plain text. rclone keeps its own OAuth tokens in the rclone config file you create with `rclone config`.
+
+Helix works without an account. A local profile covers the library, downloads and cloud saves. Signing in is optional and only needed for community features such as reviews, friends and leaderboards.
+
+## Download sources
+
+Open **Settings -> Sources** and paste a site root, a source JSON feed, or a page that links directly to supported downloads. Helix fetches and indexes it **on this device**; the URL is not sent to a Helix server for matching.
+
+A site root is crawled across the same domain, using `sitemap.xml` when the site has one, respecting `robots.txt` by default and staying within a bounded page budget. The download links it finds become one local source. Use the **Index the whole site** checkbox for a catalogue URL that is not the domain root. The source card has **Export JSON** if you want the generated feed as a file.
+
+The crawler picks a resource profile from the CPU count: one worker on low-end machines, up to four on a desktop. **Low-power indexing** forces the light profile. Requests are spaced with jitter, responses over the profile's body limit are skipped, and `429`/`503` responses back off before retrying. **Ignore robots.txt** is an opt-in for sites you own. Local sources refresh weekly in the background at startup (and when Settings is opened); **Sync** forces a refresh now.
+
+If a site advertises its Hydra source JSON with a `link rel="alternate" type="application/json"` or a `.json` link, Helix indexes that feed directly instead of crawling.
+
+A source feed is the same public JSON format the community already uses:
+
+```json
+{
+  "name": "My source",
+  "downloads": [
+    {
+      "title": "Game Name",
+      "fileSize": "6.98 GB",
+      "uris": ["magnet:?xt=urn:btih:..."],
+      "uploadDate": "2026-12-17T00:00:00.000Z"
+    }
+  ]
+}
+```
+
+The local indexer keeps the links the launcher can download and matches a download's title to the game title. Besides the dedicated hosters (Gofile, PixelDrain, Datanodes, Mediafire, VikingFile, FuckingFast, Rootz, FileKeeper), Helix has a **Direct link** downloader for any plain HTTP file URL and a generic page resolver for simple hosters such as Buzzheavier and Dropbox. Sites that hide links behind JavaScript, captchas or a login still need a small adapter that emits this JSON feed; no single scraper can read every site.
+
+### Accounts and privacy
+
+There is no paid account and no Helix subscription. The launcher reads its auth and API endpoints from `MAIN_VITE_AUTH_URL` and `MAIN_VITE_API_URL` at runtime, so an operator can point them at a self-hosted backend (for example Supabase Auth, Authentik or Keycloak behind a small adapter) instead of a Hydra server. Cloud saves never touch that backend.
+
+Analytics are off unless the build sets `HYDRA_POSTHOG_TOKEN` and `HYDRA_ANALYTICS_CONFIG_URL`. Builds from this repository leave both empty.
 
 ## Build from source and contributing
 
-Please refer to our documentation: [hydralauncher.gg/docs](https://hydralauncher.gg/docs/building-from-source)
+Please refer to [docs/development.md](docs/development.md).
 
-Hydra doesn't accept outside pull requests. Issues are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Contributors
+
+Upstream contributors:
 
 <a href="https://github.com/hydralauncher/hydra/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=hydralauncher/hydra" />
@@ -92,4 +142,4 @@ Hydra doesn't accept outside pull requests. Issues are welcome; see [CONTRIBUTIN
 
 ## License
 
-Hydra is licensed under the [Apache License 2.0 with the Commons Clause](LICENSE): you may use, change and share Hydra, but you may not sell it. Versions published before this license change stay under the MIT License. Some bundled components keep their own licenses; [NOTICE](NOTICE) lists them.
+Helix is a fork of Hydra, licensed under the [Apache License 2.0 with the Commons Clause](LICENSE): you may use, change and share it, but you may not sell it. Versions published before this license change stay under the MIT License. Some bundled components keep their own licenses; [NOTICE](NOTICE) lists them.

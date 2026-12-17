@@ -95,13 +95,11 @@ pub fn is_v2_supported(shop: &str, platform: Option<&str>, object_id: &str) -> b
             || recompilation::is_registered())
 }
 
-pub fn access_action(is_authenticated: bool, has_subscription: bool) -> &'static str {
-    if !is_authenticated {
-        "sign-in"
-    } else if !has_subscription {
-        "paywall"
-    } else {
+pub fn access_action(has_provider: bool) -> &'static str {
+    if has_provider {
         "open"
+    } else {
+        "setup"
     }
 }
 

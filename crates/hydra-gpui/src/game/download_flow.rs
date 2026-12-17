@@ -198,6 +198,7 @@ impl GamePage {
         let (api, db) = (app::api(), app::db());
         let multipart = features::enabled("MULTIPART_HOSTER_DOWNLOADS");
         let path = format!("/games/{shop}/{object_id}/download-sources");
+        let mut page_title = self.title.to_string();
         let weak = cx.entity().downgrade();
         std::thread::spawn(move || {
             let sources = sorted_sources(&db);
@@ -209,7 +210,10 @@ impl GamePage {
                 ("skip", "0".into()),
                 ("include", "hosterAvailability".into()),
             ];
-            for source in &sources {
+            for source in sources
+                .iter()
+                .filter(|s| !hydra_core::local_sources::is_local(s))
+            {
                 if let Some(id) = source.get("id").and_then(|v| {
                     v.as_str()
                         .map(str::to_string)
@@ -243,6 +247,23 @@ impl GamePage {
             let mut options = repacks::filter_downloadable(downloads, multipart);
             if !known.is_empty() {
                 repacks::apply_hoster_availability(&mut options, &known);
+            }
+            let game_key = format!("{shop}:{object_id}");
+            let game_title = db
+                .get_in::<Value>(keys::GAMES, &game_key)
+                .and_then(|game| {
+                    game.get("title")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                })
+                .unwrap_or_default();
+            if !game_title.trim().is_empty() {
+                let local: Vec<Value> = sources
+                    .iter()
+                    .filter(|s| hydra_core::local_sources::is_local(s))
+                    .flat_map(|s| hydra_core::local_sources::repacks_for_game(s, &game_title))
+                    .collect();
+                hydra_core::local_sources::merge(&mut options, local);
             }
             let source_rows: Vec<(String, Option<String>)> = sources
                 .iter()
@@ -390,7 +411,7 @@ impl GamePage {
             premiumize_token: token("premiumizeApiToken"),
             all_debrid_token: token("allDebridApiToken"),
             torbox_token: token("torBoxApiToken"),
-            subscription: app::session(cx).read(cx).has_subscription,
+            subscription: true,
             premiumize_feature: features::downloader_enabled(Downloader::Premiumize),
             all_debrid_feature: features::downloader_enabled(Downloader::AllDebrid),
         };
@@ -1432,8 +1453,6 @@ impl GamePage {
                             Downloader::RealDebrid | Downloader::Premiumize | Downloader::AllDebrid
                         ) {
                             page.download.debrid_info = Some(ModalAnim::opening());
-                        } else if option.downloader == Downloader::VikingFile {
-                            crate::hydra_cloud::show("vikingfile");
                         }
                         cx.notify();
                         return;

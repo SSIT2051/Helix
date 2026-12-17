@@ -33,7 +33,7 @@ fn tr(key: &str) -> String {
 #[derive(Clone, Debug, Default)]
 pub struct PageState {
     pub game: Option<GameId>,
-    /// sign-in | paywall | open
+    /// sign-in | setup | open
     pub access: &'static str,
     pub eligible: bool,
     pub hero_mode: Option<&'static str>,
@@ -214,8 +214,8 @@ pub fn init() {
 
 fn access_action() -> &'static str {
     match hydra_cloud_save::ctx::try_ctx() {
-        Some(ctx) => eligibility::access_action(ctx.is_logged_in(), ctx.has_active_subscription()),
-        None => "sign-in",
+        Some(ctx) => eligibility::access_action(hydra_cloud_save::provider::configured(&ctx.db)),
+        None => "setup",
     }
 }
 
@@ -722,29 +722,31 @@ fn operation_error(error: &Error) {
     with(|c| c.state.sync_error = !cancelled && !known);
 }
 
-fn paywall_or_sign_in(access: &str) -> bool {
+fn setup_or_sign_in(access: &str) -> bool {
     match access {
         "sign-in" => {
             crate::ui_thread::invoke(crate::services::auth::sign_in);
             true
         }
-        "paywall" => {
-            show_hydra_cloud();
+        "setup" => {
+            open_cloud_save_settings();
             true
         }
         _ => false,
     }
 }
 
-/// The Hydra Cloud paywall.
-fn show_hydra_cloud() {
-    crate::hydra_cloud::show("backup");
+/// Send the user to the provider settings.
+fn open_cloud_save_settings() {
+    crate::ui_thread::invoke(|cx| {
+        crate::shell::navigate("/settings?tab=cloud_save", cx);
+    });
 }
 
-/// The hero widget: sign-in or the paywall when needed, then the modal.
+/// The hero widget: sign-in or provider setup when needed, then the modal.
 pub fn open_manager() {
     let access = access_action();
-    if paywall_or_sign_in(access) {
+    if setup_or_sign_in(access) {
         return;
     }
     super::emulator::recheck();
@@ -753,7 +755,7 @@ pub fn open_manager() {
 
 fn open_from_launch_conflict() {
     let access = access_action();
-    if paywall_or_sign_in(access) {
+    if setup_or_sign_in(access) {
         return;
     }
     cloud_save_ui::close_file_browser();
@@ -800,10 +802,10 @@ fn open_pending_approval() {
     render();
 }
 
-/// Opens the file browser (sign-in or the paywall when needed).
+/// Opens the file browser (sign-in or provider setup when needed).
 pub fn open_file_browser() {
     let access = access_action();
-    if paywall_or_sign_in(access) {
+    if setup_or_sign_in(access) {
         return;
     }
     cloud_save_ui::open_file_browser();
@@ -897,7 +899,7 @@ pub fn set_automatic(enabled: bool, done: Done<()>) {
     };
     let access = with(|c| c.state.access);
     if access != "open" {
-        paywall_or_sign_in(access);
+        setup_or_sign_in(access);
         done(Err(cloud_save_ui::ACCESS_REQUIRED.to_string()));
         return;
     }

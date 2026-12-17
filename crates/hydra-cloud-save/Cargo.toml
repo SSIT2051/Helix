@@ -11,6 +11,7 @@ publish.workspace = true
 hydra-analytics = { path = "../hydra-analytics" }
 hydra-core = { path = "../hydra-core" }
 hydra-db = { path = "../hydra-db" }
+hydra-safe-storage = { path = "../hydra-safe-storage" }
 
 # The cloud_save engine's dependencies.
 anyhow = "1.0"

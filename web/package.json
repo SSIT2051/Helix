@@ -1,8 +1,8 @@
 {
-  "name": "hydra-web-app",
+  "name": "helix-web-app",
   "private": true,
   "version": "0.1.0",
-  "description": "Hydra Launcher in the browser",
+  "description": "Helix in the browser",
   "license": "SEE LICENSE IN ../LICENSE",
   "type": "module",
   "engines": {

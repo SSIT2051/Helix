@@ -110,8 +110,11 @@ pub fn mock() -> bool {
 }
 
 /// The user has an active Hydra Cloud subscription.
-pub fn subscribed(cx: &App) -> bool {
-    mock() || app::session(cx).read(cx).has_subscription
+/// Emulator cloud saves use the same user-owned provider as game saves.
+pub fn subscribed(_cx: &App) -> bool {
+    mock()
+        || hydra_cloud_save::ctx::try_ctx()
+            .is_some_and(|ctx| hydra_cloud_save::provider::configured(&ctx.db))
 }
 
 /// The save's key.

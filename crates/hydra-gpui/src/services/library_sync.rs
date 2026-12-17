@@ -54,16 +54,13 @@ fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
     STATE.with(|s| f(&mut s.borrow_mut()))
 }
 
-/// Whether the cached user's subscription is active.
+/// Cloud features are free, so this always holds.
 pub fn has_active_subscription() -> bool {
-    subscription_active(app::user_details().as_ref())
+    true
 }
 
-fn subscription_active(user: Option<&Value>) -> bool {
-    user.and_then(|u| u.get("subscription"))
-        .and_then(|s| s.get("expiresAt"))
-        .and_then(sync::date_ms)
-        .is_some_and(|expires| expires > chrono::Utc::now().timestamp_millis())
+fn subscription_active(_user: Option<&Value>) -> bool {
+    true
 }
 
 /// Startup: the upload + merge and the download sources.

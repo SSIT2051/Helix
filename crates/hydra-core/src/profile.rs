@@ -87,14 +87,9 @@ impl Sort {
         }
     }
 
-    /// The sort in effect: achievement sorting needs the profile's
-    /// subscription.
-    pub fn effective(self, has_active_subscription: bool) -> Self {
-        if !has_active_subscription && self == Sort::AchievementCount {
-            Sort::PlayedRecently
-        } else {
-            self
-        }
+    /// The sort in effect (every sort is available).
+    pub fn effective(self, _has_active_subscription: bool) -> Self {
+        self
     }
 }
 

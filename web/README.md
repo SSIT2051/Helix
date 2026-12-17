@@ -1,4 +1,4 @@
-# Hydra in the browser
+# Helix in the browser
 
 The Hydra Launcher interface as a plain Vite + React app. It lives in the
 Hydra repository next to the desktop app, and both apps take every shared

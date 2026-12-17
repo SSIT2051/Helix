@@ -3731,6 +3731,7 @@ dependencies = [
  "hydra-analytics",
  "hydra-core",
  "hydra-db",
+ "hydra-safe-storage",
  "indexmap",
  "known-folders",
  "log",

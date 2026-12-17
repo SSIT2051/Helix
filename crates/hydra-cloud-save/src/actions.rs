@@ -3,8 +3,7 @@
 //! location was re-pointed, and delete the remote snapshot and the local
 //! files Hydra found by itself.
 
-use hydra_core::api::Options;
-
+use crate::approval;
 use crate::context;
 use crate::ctx::Ctx;
 use crate::custom_path;
@@ -17,7 +16,6 @@ use crate::remote;
 use crate::snapshot;
 use crate::sync::{self, SyncProgressFn};
 use crate::upload::{self, CreateOptions};
-use crate::{approval, recompilation};
 
 fn assert_can_change(ctx: &Ctx, game: &GameId) -> Result<()> {
     if ctx.game_running(game) {
@@ -155,38 +153,7 @@ pub fn add_custom_path_of_kind(
     Ok(custom)
 }
 
-pub fn delete_snapshots_url(game: &GameId) -> String {
-    let mut query = Vec::new();
-    match recompilation::parse_cloud_save_object_id(&game.shop, &game.object_id) {
-        Some((object_id, slug)) => {
-            query.push(format!("objectId={}", form_encode(&object_id)));
-            query.push(format!("shop={}", form_encode(&game.shop)));
-            query.push(format!("recompilationSlug={}", form_encode(&slug)));
-        }
-        None => {
-            query.push(format!("objectId={}", form_encode(&game.object_id)));
-            query.push(format!("shop={}", form_encode(&game.shop)));
-        }
-    }
-    format!("/profile/cloud-saves/snapshots?{}", query.join("&"))
-}
-
-/// `URLSearchParams` encoding.
-fn form_encode(value: &str) -> String {
-    let mut out = String::new();
-    for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => {
-                out.push(byte as char)
-            }
-            b' ' => out.push('+'),
-            other => out.push_str(&format!("%{other:02X}")),
-        }
-    }
-    out
-}
-
-/// DELETE /profile/cloud-saves/snapshots for the game.
+/// Removes every snapshot of the game from the user's storage provider.
 pub fn delete_remote_snapshots(ctx: &Ctx, game: &GameId) -> Result<()> {
     if hydra_core::dry_run::skip_cloud_save(&format!(
         "snapshot deletion of {}:{}",
@@ -194,10 +161,7 @@ pub fn delete_remote_snapshots(ctx: &Ctx, game: &GameId) -> Result<()> {
     )) {
         return Err(Error::new(hydra_core::dry_run::CLOUD_SAVE_DRY_RUN_ERROR));
     }
-    ctx.assert_subscription()?;
-    ctx.api
-        .delete(&delete_snapshots_url(game), Options::default())?;
-    Ok(())
+    ctx.provider()?.delete_snapshots(game)
 }
 
 /// Drops a custom location from the active snapshot (or deletes the snapshot

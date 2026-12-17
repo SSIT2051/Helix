@@ -21,7 +21,7 @@ pub fn fatal(message: &str) {
         "{message}\n\nLog: {}",
         logs.map(|p| p.display().to_string()).unwrap_or_default()
     );
-    let title = "Hydra";
+    let title = "Helix";
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
@@ -128,12 +128,12 @@ pub fn install_panic_hook() {
                 || gpu.contains("wgpu")
                 || gpu.contains("surface")
             {
-                "\n\nHydra draws with the GPU (Vulkan, or OpenGL ES on Linux). Make sure the graphics drivers are installed; on Linux install the Mesa Vulkan drivers (mesa-vulkan-drivers / vulkan-radeon / vulkan-intel) or your vendor's driver."
+                "\n\nHelix draws with the GPU (Vulkan, or OpenGL ES on Linux). Make sure the graphics drivers are installed; on Linux install the Mesa Vulkan drivers (mesa-vulkan-drivers / vulkan-radeon / vulkan-intel) or your vendor's driver."
             } else {
                 ""
             };
             fatal(&format!(
-                "Hydra stopped: {message}{}{hint}",
+                "Helix stopped: {message}{}{hint}",
                 info.location()
                     .map(|l| format!(" ({}:{})", l.file(), l.line()))
                     .unwrap_or_default()

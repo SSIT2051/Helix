@@ -12,8 +12,8 @@ use crate::anchors;
 use serde_json::{json, Value};
 
 use crate::cloud_save::restore::{
-    cleanup_restore_temp_snapshot, delete_local_save_targets, download_restore_blob_to_temp,
-    replace_restore_targets, verify_downloaded_restore_file,
+    cleanup_restore_temp_snapshot, delete_local_save_targets, replace_restore_targets,
+    verify_downloaded_restore_file,
 };
 use crate::context::{self, PathContext};
 use crate::ctx::Ctx;
@@ -73,66 +73,45 @@ fn download_to_temp(
     if requested.is_empty() {
         return Ok(Vec::new());
     }
-    let urls = remote::download_urls(ctx, &snapshot.id)?;
-    let requested_by_id: HashMap<String, &SnapshotFile> =
-        requested.iter().map(|f| (f.file_key(), f)).collect();
-    let selected: Vec<(SnapshotFile, String)> = urls
-        .into_iter()
-        .filter(|(f, _)| requested_by_id.contains_key(&f.file_key()))
-        .collect();
-    if selected.len() != requested_by_id.len() {
-        return fail("Missing restore download URL file");
-    }
-    for (file, _) in &selected {
-        let wanted = requested_by_id[&file.file_key()];
-        if wanted.hash != file.hash
-            || wanted.size_bytes != file.size_bytes
-            || wanted.last_modified_at != file.last_modified_at
-        {
-            return fail("Restore download URL file does not match manifest");
-        }
-    }
-    let temp_root = ctx.temp_dir.to_string_lossy().into_owned();
-    let temp_id = format!("{}-{}", snapshot.id, snapshot.version);
+    let provider = ctx.provider()?;
+    let temp_root = ctx.temp_dir.clone();
     // One download per (hash, size).
-    let mut groups: Vec<(String, u64, String, u64)> = Vec::new();
+    let mut groups: Vec<(String, u64, u64)> = Vec::new();
     let mut seen: HashMap<(String, u64), usize> = HashMap::new();
-    for (file, url) in &selected {
+    for file in requested {
         let key = (file.hash.clone(), file.size_bytes);
         match seen.get(&key) {
-            Some(index) => groups[*index].3 += 1,
+            Some(index) => groups[*index].2 += 1,
             None => {
                 seen.insert(key, groups.len());
-                groups.push((file.hash.clone(), file.size_bytes, url.clone(), 1));
+                groups.push((file.hash.clone(), file.size_bytes, 1));
             }
         }
     }
-    let total = selected.len() as u64;
+    let total = requested.len() as u64;
     let processed = Arc::new(AtomicU64::new(0));
     let temp_paths: HashMap<(String, u64), String> = crate::block_on(async {
         let semaphore = Arc::new(tokio::sync::Semaphore::new(
             MAX_CONCURRENT_RESTORE_OPERATIONS,
         ));
         let mut set = tokio::task::JoinSet::new();
-        for (hash, size, url, count) in groups {
+        for (hash, size, count) in groups {
             let semaphore = semaphore.clone();
-            let temp_id = temp_id.clone();
+            let provider = provider.clone();
             let temp_root = temp_root.clone();
+            let snapshot_id = snapshot.id.clone();
             set.spawn(async move {
                 let _permit = semaphore
                     .acquire_owned()
                     .await
                     .map_err(|e| Error::new(e.to_string()))?;
-                let path = download_restore_blob_to_temp(
-                    temp_id,
-                    hash.clone(),
-                    size as f64,
-                    url,
-                    temp_root,
-                )
+                let download_hash = hash.clone();
+                let path = tokio::task::spawn_blocking(move || {
+                    provider.download_blob(&snapshot_id, &download_hash, size, &temp_root)
+                })
                 .await
-                .map_err(Error::from)?;
-                Ok::<_, Error>(((hash, size), path, count))
+                .map_err(|e| Error::new(e.to_string()))??;
+                Ok::<_, Error>(((hash, size), path.to_string_lossy().to_string(), count))
             });
         }
         let mut out = HashMap::new();
@@ -159,14 +138,17 @@ fn download_to_temp(
             None => Ok(out),
         }
     })?;
-    selected
-        .into_iter()
-        .map(|(file, _)| {
+    requested
+        .iter()
+        .map(|file| {
             let temp_path = temp_paths
                 .get(&(file.hash.clone(), file.size_bytes))
                 .cloned()
                 .ok_or_else(|| Error::new("Missing downloaded restore blob"))?;
-            Ok(Downloaded { file, temp_path })
+            Ok(Downloaded {
+                file: file.clone(),
+                temp_path,
+            })
         })
         .collect()
 }
@@ -349,7 +331,7 @@ pub fn restore_snapshot(
         return Err(Error::new(hydra_core::dry_run::CLOUD_SAVE_DRY_RUN_ERROR));
     }
     ctx.assert_subscription()?;
-    let temp_id = format!("{}-{}", snapshot.id, snapshot.version);
+    let temp_id = snapshot.id.clone();
     progress(RestoreStage::Starting, 0, 0);
     let manifest = remote::restore_manifest(ctx, snapshot)?;
     if manifest.snapshot.shop != game.shop || manifest.snapshot.object_id != game.object_id {

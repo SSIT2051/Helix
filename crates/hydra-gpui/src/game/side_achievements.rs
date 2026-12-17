@@ -64,7 +64,6 @@ impl GamePage {
         let session = crate::app::session(cx).read(cx);
         // until the session loads, a stored login counts as signed in
         let signed_in = session.signed_in || (!session.loaded && self.api.is_logged_in());
-        let subscribed = session.has_subscription;
         let shop = self.route.shop.clone();
         let count = self.achievements.as_ref().map_or(0, Vec::len);
         let ra_banner = crate::components::ra_connect::wanted(&shop, self.ra_game_id);
@@ -149,42 +148,6 @@ impl GamePage {
         if ra_banner {
             items.push(
                 crate::components::ra_connect::banner("sidebar-ra-connect", true)
-                    .into_any_element(),
-            );
-        }
-        if !subscribed && count > 0 {
-            // .subscription-required-button (13.33px text)
-            items.push(
-                div()
-                    .id("achievements-not-sync")
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(8.))
-                    .text_size(px(13.33))
-                    .text_color(hex(theme::WARNING))
-                    .text_center()
-                    .cursor_pointer()
-                    .map(|d| crate::custom_theme::apply::surface(d, SUBSCRIPTION, 0.))
-                    .hover(|s| crate::custom_theme::apply::hover(s.underline(), SUBSCRIPTION))
-                    .on_click(|_, _, _| crate::hydra_cloud::show("achievements"))
-                    .child(
-                        svg()
-                            .path(icon("alert-14"))
-                            .size(px(14.))
-                            .flex_none()
-                            .mt(px(1.))
-                            .text_color(
-                                crate::custom_theme::apply::icon_color(SUBSCRIPTION)
-                                    .unwrap_or(hex(theme::WARNING)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .min_w_0()
-                            .child(self.tr("game_details.achievements_not_sync")),
-                    )
                     .into_any_element(),
             );
         }

@@ -74,7 +74,7 @@ pub enum AddCustomPathResult {
 /// stubs: they log `TODO(cloud-save): <action>` and, where the action needs
 /// no backend, run the UI part (opening a modal).
 pub trait CloudSaveActions {
-    /// The hero widget: sign-in or the Hydra Cloud paywall, then the modal.
+    /// The hero widget: sign-in or provider setup, then the modal.
     fn open_manager(&self) {
         todo("open manager (sign-in / Hydra Cloud access check)");
         open_panel_modal(false);
@@ -109,7 +109,7 @@ pub trait CloudSaveActions {
 
     /// The switch (sets the automatic sync, then refreshes). `Err` reverts the
     /// switch and shows the toggle error toast, unless the message contains
-    /// [`ACCESS_REQUIRED`] (sign-in or paywall shown instead).
+    /// [`ACCESS_REQUIRED`] (sign-in or provider setup shown instead).
     fn set_automatic_sync(&self, enabled: bool, done: Done<()>) {
         todo(&format!("set automatic sync {enabled}"));
         done(Ok(()));
@@ -213,7 +213,7 @@ pub trait CloudSaveActions {
     fn file_browser_closed(&self) {}
 }
 
-/// The message part that marks a sign-in / paywall refusal of the switch.
+/// The message part that marks a sign-in / setup refusal of the switch.
 pub const ACCESS_REQUIRED: &str = "cloud_save_access_required";
 
 /// The stub backend: every action logs `TODO(cloud-save): ...`.
@@ -241,7 +241,7 @@ pub enum MissingMedia {
 pub struct PanelState {
     /// The hero's cloud save mode is v2 (the widget shows only then).
     pub widget_visible: bool,
-    /// The cloud save access is "open" (no sign-in or paywall first).
+    /// The cloud save access is "open" (no sign-in or setup first).
     pub can_use_cloud_saves: bool,
     /// The game's executable (or ROM, or disc) is set.
     pub has_executable: bool,

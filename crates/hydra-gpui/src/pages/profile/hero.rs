@@ -215,7 +215,7 @@ impl ProfilePage {
                 .profile
                 .as_ref()
                 .is_some_and(|p| flag(p, "canReceiveCloudGift"));
-        let viewer_subscriber = app::session(cx).read(cx).has_subscription;
+        let viewer_subscriber = true;
         let has_banner_url = self.profile.as_ref().is_some_and(|p| {
             p.get("backgroundImageUrl")
                 .and_then(Value::as_str)

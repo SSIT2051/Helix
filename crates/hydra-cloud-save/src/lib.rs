@@ -73,6 +73,7 @@ pub mod launch;
 pub mod merge;
 pub mod model;
 pub mod paths;
+pub mod provider;
 pub mod recompilation;
 pub mod remote;
 pub mod restore;

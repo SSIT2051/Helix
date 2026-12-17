@@ -105,18 +105,9 @@ impl Service {
             .and_then(|token| logic::user_id_from_token(&token))
     }
 
-    /// An active subscription: subscription.expiresAt in the future.
+    /// Cloud features are free.
     pub fn has_active_subscription(&self) -> bool {
-        self.db
-            .get_in::<String>(keys::LOCAL_STORAGE, "userDetails")
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .and_then(|user| {
-                user.get("subscription")?
-                    .get("expiresAt")?
-                    .as_str()
-                    .and_then(hydra_core::library::parse_iso_millis)
-            })
-            .is_some_and(|expires| expires > now_ms())
+        true
     }
 
     pub fn has_tracked_games_running(&self) -> bool {

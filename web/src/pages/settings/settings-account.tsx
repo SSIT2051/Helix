@@ -9,7 +9,6 @@ import { useTranslation } from "react-i18next";
 import { useDate, useFeature, useToast, useUserDetails } from "@renderer/hooks";
 import { useCallback, useContext, useEffect, useState } from "react";
 import {
-  CloudIcon,
   KeyIcon,
   MailIcon,
   ShieldCheckIcon,
@@ -141,7 +140,6 @@ export function SettingsAccount() {
 
   const {
     userDetails,
-    hasActiveSubscription,
     patchUser,
     fetchUserDetails,
     updateUserDetails,
@@ -199,54 +197,6 @@ export function SettingsAccount() {
     },
     [unblockUser, fetchBlockedUsers, t, showSuccessToast]
   );
-
-  const getHydraCloudSectionContent = () => {
-    const hasSubscribedBefore = Boolean(userDetails?.subscription?.expiresAt);
-    const isRenewalActive = userDetails?.subscription?.status === "active";
-
-    if (!hasSubscribedBefore) {
-      return {
-        description: <small>{t("no_subscription")}</small>,
-        callToAction: t("become_subscriber"),
-      };
-    }
-
-    if (hasActiveSubscription) {
-      return {
-        description: isRenewalActive ? (
-          <>
-            <small>
-              {t("subscription_renews_on", {
-                date: formatDate(userDetails.subscription!.expiresAt!),
-              })}
-            </small>
-            <small>{t("bill_sent_until")}</small>
-          </>
-        ) : (
-          <>
-            <small>{t("subscription_renew_cancelled")}</small>
-            <small>
-              {t("subscription_active_until", {
-                date: formatDate(userDetails!.subscription!.expiresAt!),
-              })}
-            </small>
-          </>
-        ),
-        callToAction: t("manage_subscription"),
-      };
-    }
-
-    return {
-      description: (
-        <small>
-          {t("subscription_expired_at", {
-            date: formatDate(userDetails!.subscription!.expiresAt!),
-          })}
-        </small>
-      ),
-      callToAction: t("renew_subscription"),
-    };
-  };
 
   if (!userDetails) return null;
 
@@ -375,23 +325,6 @@ export function SettingsAccount() {
           </Button>
         </section>
       ) : null}
-
-      <section className="settings-account__section">
-        <h3>{t("hydra_cloud")}</h3>
-        <div className="settings-account__subscription-info">
-          {getHydraCloudSectionContent().description}
-        </div>
-
-        <Button
-          data-track="cloud_checkout"
-          className="settings-account__subscription-button"
-          theme="outline"
-          onClick={() => bridge.openCheckout()}
-        >
-          <CloudIcon />
-          {getHydraCloudSectionContent().callToAction}
-        </Button>
-      </section>
 
       <Controller
         control={control}

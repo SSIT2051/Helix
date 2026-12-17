@@ -39,7 +39,7 @@ interface SessionHooks {
 
 let hooks: SessionHooks = {
   isSignedIn: () => false,
-  hasActiveSubscription: () => false,
+  hasActiveSubscription: () => true,
   refreshSubscription: async () => {},
   onUnauthorized: () => {},
 };

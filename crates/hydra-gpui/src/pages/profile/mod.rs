@@ -289,9 +289,8 @@ impl ProfilePage {
     }
 
     pub(super) fn subscribed(&self) -> bool {
-        self.profile
-            .as_ref()
-            .is_some_and(|p| flag(p, "hasActiveSubscription"))
+        // Cloud features are free for every profile.
+        true
     }
 
     /// The /profile/:userId route (tab, edit, screenshot, souvenir params).

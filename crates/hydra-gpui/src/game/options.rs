@@ -104,13 +104,10 @@ fn cloud_availability(shop: &str, object_id: &str) -> CategoryAvailability {
     let game = record(&key(shop, object_id));
     let platform = game.get("platform").and_then(Value::as_str);
     let visibility = visibility::get_cloud_save_visibility(shop, platform);
-    // the dev mock (HYDRA_CLOUD_SAVE_MOCK) stands in for a subscriber
-    let cloud_mock = crate::cloud_save::ui::mock::state().is_some();
-    // the session's active subscription (the cloud save context keeps it)
-    let subscribed =
-        cloud_mock || hydra_cloud_save::ctx::try_ctx().is_some_and(|c| c.has_active_subscription());
+    // Cloud saves are free: the page itself sends users without a provider
+    // to Settings → Cloud Save, so the category stays reachable.
     CategoryAvailability {
-        access: visibility::access_action(cloud_mock || app::api().is_logged_in(), subscribed),
+        access: AccessAction::Open,
         show_v2: visibility.show_v2,
         show_emulation_saves: crate::emulation_saves::game_platform(shop, object_id).is_some(),
         // Epic cloud settings for the page's Epic member
@@ -119,8 +116,7 @@ fn cloud_availability(shop: &str, object_id: &str) -> CategoryAvailability {
     }
 }
 
-/// Picking a category: hidden cloud categories can't be picked, and Hydra
-/// Cloud needs an active subscription (else the Hydra Cloud paywall).
+/// Picking a category: hidden cloud categories can't be picked.
 fn allow_category(shop: &str, object_id: &str, category: &str) -> bool {
     if category != "hydra_cloud" && category != EMULATION_SAVES_CATEGORY {
         return true;
@@ -134,14 +130,7 @@ fn allow_category(shop: &str, object_id: &str, category: &str) -> bool {
     if !shown {
         return false;
     }
-    match availability.access {
-        AccessAction::Open => true,
-        AccessAction::Paywall => {
-            crate::hydra_cloud::show("backup");
-            false
-        }
-        AccessAction::SignIn => false,
-    }
+    true
 }
 
 /// The categories the sidebar shows: ids, icons and labels.
@@ -275,8 +264,7 @@ impl GamePage {
                 },
             ),
         ];
-        // on open, unavailable categories fall back to General (a visible
-        // but locked Hydra Cloud would show the paywall)
+        // on open, unavailable categories fall back to General
         let category = if categories(&shop, &object_id)
             .iter()
             .any(|c| c.0 == category)

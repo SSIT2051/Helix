@@ -373,6 +373,7 @@ fn source_ids(db: &Db) -> Vec<String> {
     });
     sources
         .iter()
+        .filter(|s| !hydra_core::local_sources::is_local(s))
         .filter_map(|s| {
             s.get("id").and_then(|v| {
                 v.as_str()

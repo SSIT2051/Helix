@@ -11,7 +11,7 @@
 
 /// The login items' name, the same one the Electron app used, so both apps
 /// write the same entry.
-pub const APP_NAME: &str = "Hydra";
+pub const APP_NAME: &str = "Helix";
 
 #[cfg(windows)]
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";

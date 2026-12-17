@@ -25,11 +25,13 @@ pub enum Downloader {
     ArchiveOrg = 14,
     Epic = 15,
     FileKeeper = 16,
+    /// Any http(s) link that points at a file, not a hoster page.
+    Direct = 17,
 }
 
 impl Downloader {
     /// Every downloader, in numeric order.
-    pub const ALL: [Downloader; 16] = [
+    pub const ALL: [Downloader; 17] = [
         Downloader::RealDebrid,
         Downloader::Torrent,
         Downloader::Gofile,
@@ -46,6 +48,7 @@ impl Downloader {
         Downloader::ArchiveOrg,
         Downloader::Epic,
         Downloader::FileKeeper,
+        Downloader::Direct,
     ];
 
     pub fn from_i64(value: i64) -> Option<Self> {
@@ -71,6 +74,7 @@ impl Downloader {
             Downloader::ArchiveOrg => "Archive.org",
             Downloader::Epic => "Epic Games",
             Downloader::FileKeeper => "FileKeeper",
+            Downloader::Direct => "Direct link",
         }
     }
 }
@@ -113,7 +117,62 @@ pub fn downloaders_for_uri(uri: &str) -> Vec<Downloader> {
     if uri.starts_with("magnet:") {
         return vec![Torrent, Hydra, TorBox, RealDebrid, Premiumize, AllDebrid];
     }
+    if is_direct_file_uri(uri) || is_generic_hoster(uri) {
+        return vec![Direct];
+    }
     Vec::new()
+}
+
+/// Hosters without a dedicated resolver whose pages expose a normal download
+/// link. The generic resolver follows that link.
+pub fn is_generic_hoster(uri: &str) -> bool {
+    const HOSTS: [&str; 8] = [
+        "https://buzzheavier.com/",
+        "https://bzzhr.co/",
+        "https://www.dropbox.com/",
+        "https://dropbox.com/",
+        "https://www.sendspace.com/",
+        "https://sendspace.com/",
+        "https://www.filefactory.com/",
+        "https://uploadhaven.com/",
+    ];
+    HOSTS.iter().any(|host| uri.starts_with(host))
+}
+
+/// A file served over plain http(s): the generic fallback for hosters the
+/// launcher has no dedicated resolver for.
+pub fn is_direct_file_uri(uri: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(uri) else {
+        return false;
+    };
+    if !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    const EXTENSIONS: [&str; 21] = [
+        ".zip",
+        ".rar",
+        ".7z",
+        ".tar",
+        ".gz",
+        ".xz",
+        ".bz2",
+        ".iso",
+        ".exe",
+        ".msi",
+        ".pkg",
+        ".dmg",
+        ".bin",
+        ".img",
+        ".nsp",
+        ".xci",
+        ".wbfs",
+        ".apk",
+        ".part1.rar",
+        ".zip.001",
+        ".7z.001",
+    ];
+    let path = url.path().to_ascii_lowercase();
+    EXTENSIONS.iter().any(|extension| path.ends_with(extension))
 }
 
 /// The downloaders that can fetch any of the links, in first-seen order.
@@ -211,7 +270,7 @@ pub fn is_archive_org_file_uri(uri: &str) -> bool {
 // ---- repacks -------------------------------------------------------------
 
 /// Hoster downloaders that can fetch every part of a URI group in order.
-const MULTIPART_DOWNLOADERS: [Downloader; 8] = [
+const MULTIPART_DOWNLOADERS: [Downloader; 9] = [
     Downloader::Gofile,
     Downloader::PixelDrain,
     Downloader::Datanodes,
@@ -220,6 +279,7 @@ const MULTIPART_DOWNLOADERS: [Downloader; 8] = [
     Downloader::VikingFile,
     Downloader::Rootz,
     Downloader::FileKeeper,
+    Downloader::Direct,
 ];
 /// A hoster downloader that can fetch every part of a URI group.
 pub fn is_multipart_downloader(downloader: Downloader) -> bool {
@@ -503,4 +563,26 @@ pub fn uri_for(repack: &Map<String, Value>, downloader: Downloader) -> Option<St
     strings(repack.get("uris"))
         .into_iter()
         .find(|uri| downloaders_for_uri(uri).contains(&downloader))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_direct_files_and_generic_hosters() {
+        assert_eq!(
+            downloaders_for_uri("https://cdn.example.com/game.zip"),
+            vec![Downloader::Direct]
+        );
+        for uri in [
+            "https://buzzheavier.com/abc123",
+            "https://www.sendspace.com/file/abc123",
+            "https://www.filefactory.com/file/abc123",
+            "https://uploadhaven.com/download/abc123",
+        ] {
+            assert_eq!(downloaders_for_uri(uri), vec![Downloader::Direct], "{uri}");
+        }
+        assert!(downloaders_for_uri("https://example.com/about").is_empty());
+    }
 }

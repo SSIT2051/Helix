@@ -63,6 +63,8 @@ pub struct DownloadsState {
     pub confirm: ModalMotion,
     /// The 5s poll while a source is matching.
     polling: bool,
+    /// The weekly local refresh was started.
+    due_checked: bool,
 }
 
 fn is_syncing_status(status: &str) -> bool {
@@ -75,6 +77,7 @@ fn status_label(status: &str) -> &'static str {
         "MATCHED" => "Up to Date",
         "FAILED" => "Error",
         "DEAD" => "Offline",
+        "LOCAL" => "Local",
         _ => "Syncing",
     }
 }
@@ -164,6 +167,27 @@ fn with_state(cx: &mut App, f: impl FnOnce(&mut DownloadsState, &mut App)) {
 
 /// Reads the sources again, then polls while one is matching.
 pub fn refresh(cx: &mut App) {
+    let mut due = false;
+    with_state(cx, |state, _| {
+        if !state.due_checked {
+            state.due_checked = true;
+            due = true;
+        }
+    });
+    if due {
+        let db = crate::app::db();
+        crate::ui_thread::spawn(
+            "bp-settings-sources-weekly",
+            move || hydra_core::local_sources::refresh_due(&db, 7),
+            |result, cx| {
+                if let Ok(count) = result
+                    && count > 0
+                {
+                    refresh(cx);
+                }
+            },
+        );
+    }
     crate::ui_thread::spawn("bp-settings-sources", read_sources, |sources, cx| {
         let pending = sources.iter().any(|s| is_syncing_status(&s.status));
         let mut start_poll = false;
@@ -213,11 +237,16 @@ fn sync(cx: &mut App) {
     let (db, api) = (crate::app::db(), crate::app::api());
     crate::ui_thread::spawn(
         "bp-settings-sources-sync",
-        move || match hydra_core::download_sources_changes::sync(&db, &api) {
-            Ok(()) => true,
-            Err(error) => {
-                log::error!("Failed to sync download sources: {error}");
-                false
+        move || {
+            if let Err(error) = hydra_core::local_sources::refresh_all(&db) {
+                log::warn!("Local source refresh: {error}");
+            }
+            match hydra_core::download_sources_changes::sync(&db, &api) {
+                Ok(()) => true,
+                Err(error) => {
+                    log::error!("Failed to sync download sources: {error}");
+                    false
+                }
             }
         },
         |ok, cx| {
@@ -242,7 +271,17 @@ fn sync(cx: &mut App) {
 /// Removes a source (or all): the account's copy for a subscribed user
 /// (fire and forget), then this data folder's.
 fn remove_blocking(subscribed: bool, all: bool, id: Option<&str>) -> bool {
-    if subscribed {
+    let db = crate::app::db();
+    let remote = if let Some(id) = id {
+        db.get_in::<Value>(keys::DOWNLOAD_SOURCES, id)
+            .is_some_and(|s| !hydra_core::local_sources::is_local(&s))
+    } else {
+        db.values::<Value>(keys::DOWNLOAD_SOURCES)
+            .unwrap_or_default()
+            .iter()
+            .any(|s| !hydra_core::local_sources::is_local(s))
+    };
+    if subscribed && remote {
         let api = crate::app::api();
         let mut query = format!("all={all}");
         if let Some(id) = id {
@@ -253,7 +292,6 @@ fn remove_blocking(subscribed: bool, all: bool, id: Option<&str>) -> bool {
             let _ = api.delete(&path, hydra_core::api::Options::default());
         });
     }
-    let db = crate::app::db();
     if all {
         let keys: Vec<String> = db
             .entries::<Value>(keys::DOWNLOAD_SOURCES)
@@ -275,10 +313,9 @@ fn remove_blocking(subscribed: bool, all: bool, id: Option<&str>) -> bool {
     }
 }
 
-/// Signed in with an active subscription.
+/// Signed in (download source sync is free).
 fn subscribed(cx: &App) -> bool {
-    let session = crate::app::session(cx).read(cx);
-    session.signed_in && session.has_subscription
+    crate::app::session(cx).read(cx).signed_in
 }
 
 /// Removes one source.

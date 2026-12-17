@@ -1,6 +1,6 @@
 //! The viewer's panel for a screenshot that isn't uploaded, with the review
 //! the upload takes: the custom game's title and the description (inline
-//! edit fields), who can see it and the upload quality (segmented controls,
+//! edit fields) and who can see it (segmented controls,
 //! the indicator sliding 0.4s with cubic-bezier(0.34, 1.4, 0.64, 1)),
 //! spoiler and comments, then Upload / Uploading… / Retry and Delete.
 //! The fields are a draft per screenshot saved 300ms after the last change, and at once when the field saves, the
@@ -206,36 +206,6 @@ fn change_draft(s: &LocalScreenshot, f: impl FnOnce(&mut ReviewDraft), commit: b
     });
 }
 
-fn has_active_subscription() -> bool {
-    crate::app::user_details()
-        .and_then(|u| {
-            u.get("subscription")?
-                .get("expiresAt")?
-                .as_str()
-                .and_then(hydra_core::library::parse_iso_millis)
-        })
-        .is_some_and(|expires| expires > crate::app::now_ms())
-}
-
-/// The Hydra Cloud badge: "Hydra Cloud" on the darkened teal-to-blue
-/// gradient.
-fn cloud_badge() -> AnyElement {
-    div()
-        .flex_none()
-        .px(px(8.))
-        .rounded(px(4.))
-        .bg(gpui::linear_gradient(
-            270.,
-            gpui::linear_color_stop(hex(0x0f7b67), 0.5),
-            gpui::linear_color_stop(hex(0x2b4486), 1.0),
-        ))
-        .text_size(px(theme::SMALL_SIZE))
-        .text_color(hex(0xffffff))
-        .whitespace_nowrap()
-        .child("Hydra Cloud")
-        .into_any_element()
-}
-
 struct SegOption {
     value: &'static str,
     label: SharedString,
@@ -243,7 +213,7 @@ struct SegOption {
     addon: Option<AnyElement>,
 }
 
-/// A segmented control (who can see it, the upload quality).
+/// A segmented control (who can see it).
 #[allow(clippy::too_many_arguments)]
 fn segmented(
     v: &mut Viewer,
@@ -465,7 +435,7 @@ pub fn render(
         });
         edit.into_any_element()
     };
-    // ---- who can see it, the quality
+    // ---- who can see it
     let visibility = {
         let screenshot = s.clone();
         let on_change: Rc<dyn Fn(&'static str, &mut Window, &mut App)> =
@@ -497,37 +467,6 @@ pub fn render(
             window,
         )
     };
-    let quality = (!has_active_subscription()).then(|| {
-        let on_change: Rc<dyn Fn(&'static str, &mut Window, &mut App)> = Rc::new(|value, _, _| {
-            if value == "CLOUD" {
-                crate::hydra_cloud::show("achievements");
-            }
-        });
-        segmented(
-            v,
-            format!("review-quality-{id}"),
-            tc("upload_quality"),
-            vec![
-                SegOption {
-                    value: "STANDARD",
-                    label: "720p".into(),
-                    locked: false,
-                    addon: None,
-                },
-                SegOption {
-                    value: "CLOUD",
-                    label: "1080p".into(),
-                    locked: true,
-                    addon: Some(cloud_badge()),
-                },
-            ],
-            "STANDARD",
-            form_disabled,
-            on_change,
-            now,
-            window,
-        )
-    });
     // ---- spoiler (with its hint) and comments
     let spoiler = {
         let screenshot = s.clone();
@@ -679,7 +618,6 @@ pub fn render(
                 .children(title_field)
                 .child(description)
                 .child(visibility)
-                .children(quality)
                 .child(spoiler)
                 .children(comments),
         )

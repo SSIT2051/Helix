@@ -8,7 +8,7 @@ use hydra_core::api::HydraApi;
 use hydra_db::{keys, Db};
 use serde_json::Value;
 
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::model::{AutomaticSyncEvent, GameId};
 
 /// Events the services send to the UI.
@@ -53,19 +53,22 @@ impl Ctx {
         self.db.get::<Value>(keys::USER)
     }
 
-    /// The signed-in user's id (every per-user key starts with it).
+    /// The signed-in user's id (every per-user key starts with it). A local
+    /// profile uses `"local"`, so cloud saves work without an account.
     pub fn user_id(&self) -> Result<String> {
-        self.user()
+        Ok(self
+            .user()
             .and_then(|u| u.get("id").and_then(Value::as_str).map(str::to_string))
             .filter(|id| !id.is_empty())
-            .ok_or_else(|| Error::new("Cloud save sync requires a signed-in user"))
+            .unwrap_or_else(|| "local".to_string()))
     }
 
     pub fn is_logged_in(&self) -> bool {
         self.api.is_logged_in()
     }
 
-    /// Whether the subscription's `expiresAt` is in the future.
+    /// Whether the subscription's `expiresAt` is in the future. Kept for the
+    /// account screens; cloud saves no longer depend on it.
     pub fn has_active_subscription(&self) -> bool {
         let expires = self
             .user()
@@ -76,18 +79,17 @@ impl Ctx {
             .is_some_and(|ms| ms > chrono::Utc::now().timestamp_millis())
     }
 
+    /// Cloud saves need a storage provider, not a paid account.
+    pub fn provider(&self) -> Result<Arc<dyn crate::provider::CloudProvider>> {
+        crate::provider::from_db(&self.db)
+    }
+
     pub fn assert_subscription(&self) -> Result<()> {
-        if !self.is_logged_in() {
-            return Err(Error::new("user not logged in"));
-        }
-        if !self.has_active_subscription() {
-            return Err(Error::new("user does not have hydra cloud subscription"));
-        }
-        Ok(())
+        self.provider().map(|_| ())
     }
 
     pub fn can_access(&self) -> bool {
-        self.is_logged_in() && self.has_active_subscription()
+        crate::provider::configured(&self.db)
     }
 
     /// The game's record in the games sublevel.

@@ -10,12 +10,14 @@ use gpui::{
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::api::Options;
+use hydra_core::local_sources::{CrawlOptions, CrawlProfile};
 use hydra_db::keys;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::SettingsPage;
 use crate::app::{self, tr};
 use crate::assets::icon;
+use crate::components::checkbox::checkbox;
 use crate::components::modal::{self, Confirm, ModalAnim, ModalSpec, modal_frame};
 use crate::components::text_field::{FieldTheme, text_field, text_state};
 use crate::components::{ButtonTheme, button, toast};
@@ -28,6 +30,9 @@ pub struct AddSource {
     field: Entity<EditableTextState>,
     error: Option<SharedString>,
     busy: bool,
+    crawl: bool,
+    ignore_robots: bool,
+    low_power: bool,
     _sub: gpui::Subscription,
 }
 
@@ -61,30 +66,46 @@ fn stored_sources() -> Vec<Value> {
     list
 }
 
-/// An absolute http(s) or ftp URL: a host with a dot, no spaces.
+/// An absolute http(s) URL: a host with a dot (or localhost), no spaces.
 fn valid_url(url: &str) -> bool {
     let Some((scheme, rest)) = url.split_once("://") else {
         return false;
     };
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    matches!(
-        scheme.to_ascii_lowercase().as_str(),
-        "http" | "https" | "ftp"
-    ) && host.contains('.')
+    matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https")
+        && (host.contains('.')
+            || host == "localhost"
+            || host.starts_with("127.")
+            || host == "[::1]")
         && !url.contains(' ')
 }
 
 impl SettingsPage {
-    /// Signed in with an active subscription.
+    /// Signed in (profile source sync is free).
     fn subscribed(cx: &gpui::App) -> bool {
-        let s = app::session(cx).read(cx);
-        s.signed_in && s.has_subscription
+        app::session(cx).read(cx).signed_in
     }
 
     /// Fill the list (and poll every 5s while a source is being matched).
     pub(super) fn refresh_sources(&mut self, cx: &mut Context<Self>) {
         self.sources = stored_sources();
         self.sources_loaded = true;
+        if !self.sources_due_checked {
+            self.sources_due_checked = true;
+            let db = app::db();
+            let weak = cx.entity().downgrade();
+            ui_thread::spawn(
+                "sources-weekly",
+                move || hydra_core::local_sources::refresh_due(&db, 7),
+                move |result, cx| {
+                    if let Ok(count) = result
+                        && count > 0
+                    {
+                        let _ = weak.update(cx, |page, cx| page.refresh_sources(cx));
+                    }
+                },
+            );
+        }
         let any_pending = self.sources.iter().any(pending);
         if any_pending && self.sources_poll.is_none() && self.category == "download_sources" {
             self.sources_poll = Some(cx.spawn(async move |page, cx| {
@@ -121,7 +142,12 @@ impl SettingsPage {
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "sources-sync",
-            move || hydra_core::download_sources_changes::sync(&db, &api),
+            move || {
+                if manual && let Err(error) = hydra_core::local_sources::refresh_all(&db) {
+                    log::warn!("Local source refresh: {error}");
+                }
+                hydra_core::download_sources_changes::sync(&db, &api)
+            },
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if manual {
@@ -150,7 +176,16 @@ impl SettingsPage {
         ui_thread::spawn(
             "sources-remove",
             move || {
-                if subscribed {
+                let remote = if let Some(id) = &id {
+                    db.get_in::<Value>(keys::DOWNLOAD_SOURCES, id)
+                        .is_some_and(|s| !hydra_core::local_sources::is_local(&s))
+                } else {
+                    db.values::<Value>(keys::DOWNLOAD_SOURCES)
+                        .unwrap_or_default()
+                        .iter()
+                        .any(|s| !hydra_core::local_sources::is_local(s))
+                };
+                if subscribed && remote {
                     let mut query = format!("all={all}");
                     if let Some(id) = &id {
                         query.push_str(&format!("&downloadSourceId={id}"));
@@ -192,6 +227,31 @@ impl SettingsPage {
         cx.notify();
     }
 
+    /// Save a local source as the public feed JSON.
+    fn export_source(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(source) = app::db().get_in::<Value>(keys::DOWNLOAD_SOURCES, &id) else {
+            toast::error(tr("settings.export_download_source_failed"), cx);
+            return;
+        };
+        let Some(path) = crate::services::file_dialog::FileDialog::new()
+            .set_file_name(format!("{id}.json"))
+            .add_filter("JSON", &["json"])
+            .save_file()
+        else {
+            return;
+        };
+        match std::fs::write(&path, hydra_core::local_sources::to_json(&source)) {
+            Ok(()) => toast::success(tr("settings.exported_download_source"), cx),
+            Err(error) => toast::show(
+                toast::Kind::Error,
+                tr("settings.export_download_source_failed"),
+                Some(SharedString::from(error.to_string())),
+                toast::DEFAULT_MS,
+                cx,
+            ),
+        }
+    }
+
     /// The add modal (`url` prefilled from a hydralauncher:// link).
     pub(super) fn open_add_source(&mut self, url: &str, cx: &mut Context<Self>) {
         let field = text_state(cx);
@@ -207,6 +267,9 @@ impl SettingsPage {
             field,
             error: None,
             busy: false,
+            crawl: false,
+            ignore_robots: false,
+            low_power: false,
             _sub: sub,
         });
         cx.notify();
@@ -219,10 +282,8 @@ impl SettingsPage {
         cx.notify();
     }
 
-    /// POST /download-sources (and the profile's list for
-    /// subscribers), then store it.
+    /// Fetch the feed here, index it in the local database and store it.
     fn submit_add_source(&mut self, cx: &mut Context<Self>) {
-        let subscribed = Self::subscribed(cx);
         let Some(a) = self.add_source.as_mut().filter(|a| !a.busy) else {
             return;
         };
@@ -238,48 +299,23 @@ impl SettingsPage {
             return;
         }
         a.busy = true;
-        let (db, api) = (app::db(), app::api());
+        let crawl =
+            a.crawl || (hydra_core::local_sources::is_root(&url) && !url.ends_with(".json"));
+        let profile = if a.low_power {
+            CrawlProfile::Low
+        } else {
+            CrawlProfile::Auto
+        };
+        let options = CrawlOptions::for_profile(profile).with_ignore_robots(a.ignore_robots);
+        let db = app::db();
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "sources-add",
             move || {
-                let stored: Vec<Value> = db.values(keys::DOWNLOAD_SOURCES).unwrap_or_default();
-                if stored
-                    .iter()
-                    .any(|s| s.get("url").and_then(Value::as_str) == Some(url.as_str()))
-                {
-                    return Err(true);
-                }
-                match api.post(
-                    "/download-sources",
-                    &json!({ "url": url }),
-                    Options::public(),
-                ) {
-                    Ok(source) => {
-                        if subscribed
-                            && let Err(error) = api.post(
-                                "/profile/download-sources",
-                                &json!({ "urls": [url] }),
-                                Options::default(),
-                            )
-                        {
-                            log::error!("Failed to add download source to profile: {error}");
-                        }
-                        let mut stored = source.clone();
-                        if let Some(map) = stored.as_object_mut() {
-                            map.insert("isRemote".into(), json!(true));
-                            map.insert(
-                                "createdAt".into(),
-                                json!(hydra_core::library_actions::now_iso()),
-                            );
-                        }
-                        let _ = db.put_in(keys::DOWNLOAD_SOURCES, &id_of(&source), &stored);
-                        Ok(())
-                    }
-                    Err(error) => {
-                        log::error!("Failed to add download source: {error}");
-                        Err(false)
-                    }
+                if crawl {
+                    hydra_core::local_sources::index_site(&db, &url, options).map(|_| ())
+                } else {
+                    hydra_core::local_sources::add_with(&db, &url, options).map(|_| ())
                 }
             },
             move |result, cx| {
@@ -288,12 +324,9 @@ impl SettingsPage {
                         a.busy = false;
                         match result {
                             Ok(()) => a.anim.close(),
-                            Err(exists) => {
-                                a.error = Some(tr(if exists {
-                                    "settings.download_source_already_exists"
-                                } else {
-                                    "settings.failed_add_download_source"
-                                }))
+                            Err(error) => {
+                                log::error!("Failed to index download source: {error}");
+                                a.error = Some(SharedString::from(error))
                             }
                         }
                     }
@@ -333,6 +366,60 @@ impl SettingsPage {
                 tr("settings.insert_valid_json_url"),
                 FieldTheme::Primary,
             ))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(
+                        checkbox(
+                            "add-source-crawl",
+                            a.crawl,
+                            tr("settings.index_whole_site"),
+                            a.busy,
+                        )
+                        .on_click(cx.listener(
+                            |page: &mut SettingsPage, _, _, cx| {
+                                if let Some(a) = page.add_source.as_mut() {
+                                    a.crawl = !a.crawl;
+                                }
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(
+                        checkbox(
+                            "add-source-low-power",
+                            a.low_power,
+                            tr("settings.low_power_indexing"),
+                            a.busy,
+                        )
+                        .on_click(cx.listener(
+                            |page: &mut SettingsPage, _, _, cx| {
+                                if let Some(a) = page.add_source.as_mut() {
+                                    a.low_power = !a.low_power;
+                                }
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(
+                        checkbox(
+                            "add-source-ignore-robots",
+                            a.ignore_robots,
+                            tr("settings.ignore_robots"),
+                            a.busy,
+                        )
+                        .on_click(cx.listener(
+                            |page: &mut SettingsPage, _, _, cx| {
+                                if let Some(a) = page.add_source.as_mut() {
+                                    a.ignore_robots = !a.ignore_robots;
+                                }
+                                cx.notify();
+                            },
+                        )),
+                    ),
+            )
             .children(a.error.clone().map(|e| {
                 div()
                     .text_size(px(theme::SMALL_SIZE))
@@ -417,6 +504,7 @@ impl SettingsPage {
                 "MATCHING" => tr("settings.download_source_matching"),
                 "FAILED" => tr("settings.download_source_failed"),
                 "DEAD" => tr("settings.download_source_dead"),
+                "LOCAL" => tr("settings.download_source_local"),
                 _ => SharedString::default(),
             };
             let is_pending = pending(s);
@@ -571,6 +659,19 @@ impl SettingsPage {
                         .flex()
                         .gap(px(8.))
                         .child(super::path_box(text("url")))
+                        .when(hydra_core::local_sources::is_local(s), |d| {
+                            let export_id = id.clone();
+                            d.child(
+                                button(("source-export", i), ButtonTheme::Outline)
+                                    .glyph("download-16", 16.)
+                                    .label(tr("settings.export_download_source"))
+                                    .on_click(cx.listener(
+                                        move |page: &mut SettingsPage, _, _, cx| {
+                                            page.export_source(export_id.clone(), cx)
+                                        },
+                                    )),
+                            )
+                        })
                         .child(
                             button(("source-remove", i), ButtonTheme::Outline)
                                 .disabled(self.sources_removing)

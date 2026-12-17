@@ -172,12 +172,7 @@ fn apply(patch: Map<String, Value>, removed: &[&str], cx: &mut App) -> Map<Strin
     // emulator achievement tracking (emulator config files: on a worker)
     {
         use hydra_emulators::souvenir_config as souvenirs;
-        let change = souvenirs::tracking_change(
-            &changed,
-            &merged,
-            app::session(cx).read(cx).has_subscription,
-            souvenirs::platform(),
-        );
+        let change = souvenirs::tracking_change(&changed, &merged, true, souvenirs::platform());
         if change != souvenirs::TrackingChange::None {
             let db = db.clone();
             std::thread::spawn(move || souvenirs::apply_tracking_change(&db, change));

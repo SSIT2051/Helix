@@ -207,10 +207,7 @@ export function ProfileContent() {
     setPlatform(nextPlatform);
     localStorage.setItem("profile-platform", nextPlatform);
   }, []);
-  const effectiveSortBy =
-    !userProfile?.hasActiveSubscription && sortBy === "achievementCount"
-      ? "playedRecently"
-      : sortBy;
+  const effectiveSortBy = sortBy;
 
   const isCorrectingPrefetchedSort =
     Boolean(userProfile) &&
@@ -705,9 +702,7 @@ export function ProfileContent() {
                   userStats={userStats}
                   onLoadMore={handleLoadMore}
                   isMe={isMe}
-                  hasActiveSubscription={Boolean(
-                    userProfile.hasActiveSubscription
-                  )}
+                  hasActiveSubscription={true}
                 />
               )}
 
@@ -736,9 +731,7 @@ export function ProfileContent() {
                   isMe={isMe}
                   userId={userProfile.id}
                   visibility={userProfile.souvenirsVisibility}
-                  hasActiveSubscription={Boolean(
-                    userProfile.hasActiveSubscription
-                  )}
+                  hasActiveSubscription={true}
                   disableNsfwAlert={disableNsfwAlert}
                   likingKeys={likingKeys}
                   onSouvenirClick={requestOpenSouvenir}

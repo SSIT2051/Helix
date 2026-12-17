@@ -204,6 +204,55 @@ export const formatName = pipe<string>(
 
 const realDebridHosts = ["https://1fichier.com", "https://mediafire.com"];
 
+const directFileExtensions = [
+  ".zip",
+  ".rar",
+  ".7z",
+  ".tar",
+  ".gz",
+  ".xz",
+  ".bz2",
+  ".iso",
+  ".exe",
+  ".msi",
+  ".pkg",
+  ".dmg",
+  ".bin",
+  ".img",
+  ".nsp",
+  ".xci",
+  ".wbfs",
+  ".apk",
+  ".part1.rar",
+  ".zip.001",
+  ".7z.001",
+];
+
+const genericHosters = [
+  "buzzheavier.com",
+  "bzzhr.co",
+  "dropbox.com",
+  "www.dropbox.com",
+  "sendspace.com",
+  "www.sendspace.com",
+  "filefactory.com",
+  "www.filefactory.com",
+  "uploadhaven.com",
+];
+
+/** A file served over plain http(s), the generic hoster fallback. */
+export const isDirectFileUri = (uri: string) => {
+  try {
+    const url = new URL(uri);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    if (genericHosters.includes(url.hostname.toLowerCase())) return true;
+    const path = url.pathname.toLowerCase();
+    return directFileExtensions.some((extension) => path.endsWith(extension));
+  } catch {
+    return false;
+  }
+};
+
 export const getDownloadersForUri = (uri: string) => {
   if (uri.startsWith("https://gofile.io")) return [Downloader.Gofile];
 
@@ -246,6 +295,8 @@ export const getDownloadersForUri = (uri: string) => {
       Downloader.AllDebrid,
     ];
   }
+
+  if (isDirectFileUri(uri)) return [Downloader.Direct];
 
   return [];
 };

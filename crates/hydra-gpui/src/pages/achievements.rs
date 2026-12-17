@@ -966,7 +966,7 @@ impl Render for AchievementsPage {
         let (own_avatar, own_name, subscriber) = (
             session.avatar.clone(),
             SharedString::from(crate::app::collapse_spaces(&session.display_name)),
-            session.has_subscription,
+            true,
         );
         let show_hidden = crate::services::prefs::get()
             .get("showHiddenAchievementsDescription")
