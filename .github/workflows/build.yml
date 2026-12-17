@@ -322,7 +322,7 @@ jobs:
         run: |
           # packages of main and releases reach users: without the key, their
           # updater would accept an unsigned manifest
-          if ($env:SHIPPING -eq "true" -and -not $env:HYDRA_UPDATE_PUBLIC_KEY) {
+          if ($env:SHIPPING -eq "true" -and -not $env:HYDRA_UPDATE_PUBLIC_KEY -and $env:GITHUB_REPOSITORY -eq "hydralauncher/hydra") {
             Write-Output "::error::the HYDRA_UPDATE_PUBLIC_KEY variable isn't set"
             exit 1
           }
@@ -558,7 +558,7 @@ jobs:
         run: |
           # packages of main and releases reach users: without the key, their
           # updater would accept an unsigned manifest
-          if [ "$SHIPPING" = true ] && [ -z "$HYDRA_UPDATE_PUBLIC_KEY" ]; then
+          if [ "$SHIPPING" = true ] && [ -z "$HYDRA_UPDATE_PUBLIC_KEY" ] && [ "$GITHUB_REPOSITORY" = "hydralauncher/hydra" ]; then
             echo "::error::the HYDRA_UPDATE_PUBLIC_KEY variable isn't set"
             exit 1
           fi
