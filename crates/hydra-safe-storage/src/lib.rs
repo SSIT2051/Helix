@@ -9,7 +9,7 @@
 //! - Linux: Chromium's "v11" layout (AES-128-CBC under a key derived with
 //!   PBKDF2-HMAC-SHA1 from a random password kept in the Secret Service, or
 //!   the secret portal's keyring in a sandbox) under the application
-//!   `hydralauncher-native`. The Electron app's values are opened with its
+//!   `helix-native`. The Electron app's values are opened with its
 //!   own password (application `hydralauncher`), which Hydra never creates.
 //!   With no Secret Service encryption is unavailable and callers store
 //!   plain values.
@@ -299,7 +299,7 @@ mod platform {
     use super::{B64, Error, chromium, test_keys};
 
     /// Hydra's own password (`hydra_db::paths::native_user_data`'s name).
-    const NEO_APPLICATION: &str = "hydralauncher-native";
+    const NEO_APPLICATION: &str = "helix-native";
     /// The Electron app's name, the application its OSCrypt key is kept
     /// under.
     const ELECTRON_APPLICATION: &str = "hydralauncher";

@@ -2,7 +2,7 @@
 //!
 //!   hydra [--size 1600x1000] [--locale pt-BR] [--game steam:1091500]
 //!
-//! Data: `HYDRA_USER_DATA`, else `<config>/hydralauncher-native`, imported
+//! Data: `HELIX_USER_DATA`, else `<config>/helix-native`, imported
 //! from the Electron app's data on first run (that data is never written).
 //! Benchmark flags: --auto-scroll --frames <csv> --quit-after <s>
 //! --native-backdrop --hover X,Y --lightbox --modal --video-height <px>

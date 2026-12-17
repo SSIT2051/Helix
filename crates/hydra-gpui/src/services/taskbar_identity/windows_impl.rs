@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, Interface};
 
-const APP_ID: &str = "gg.hydralauncher.neo";
+const APP_ID: &str = "gg.helix.launcher";
 const APP_NAME: &str = "Helix";
 const WINDOW_SUBCLASS: usize = 1;
 const LONG_PATH_CAPACITY: usize = 32_768;

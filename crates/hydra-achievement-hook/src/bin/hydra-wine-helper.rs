@@ -402,7 +402,7 @@ mod helper {
                 .map(PathBuf::from)
                 .or_else(|| {
                     std::env::var_os("APPDATA")
-                        .map(|folder| PathBuf::from(folder).join("hydralauncher-native"))
+                        .map(|folder| PathBuf::from(folder).join("helix-native"))
                 })?
                 .join("logs"),
         };

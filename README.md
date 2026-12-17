@@ -18,7 +18,15 @@
 
 ## Download
 
-Build Helix from this repository with the instructions in [docs/development.md](docs/development.md). There are no official macOS builds for now.
+Linux and macOS, one command:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | sh
+```
+
+The installer uses a GitHub release asset, then the newest successful CI build artifact (when `gh auth login` is set), then builds from source. It installs the binary as `helix` in `~/.local/bin`, with a `helix.desktop` entry, so an existing Hydra install keeps its own binary, data folder and `hydralauncher://` handler.
+
+Helix data lives in `~/.config/helix-native` and its database is `helix-db`, separate from Hydra's. Windows users can use the zip from the Build workflow, or build with the instructions in [docs/development.md](docs/development.md). There are no official macOS packages yet.
 
 ## Features
 

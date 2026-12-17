@@ -1,0 +1,128 @@
+#!/bin/sh
+# Install Helix without touching an existing Hydra install.
+#
+#   curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | sh
+#
+# Order: GitHub release asset, then the newest successful Build (Hydra)
+# artifact (needs `gh auth login`), then a source build.
+set -eu
+
+REPO="${HELIX_REPO:-SSIT2051/Helix}"
+BIN_DIR="${HELIX_BIN_DIR:-$HOME/.local/bin}"
+APP_DIR="${HELIX_APP_DIR:-$HOME/.local/share/helix}"
+DESKTOP_DIR="${HELIX_DESKTOP_DIR:-$HOME/.local/share/applications}"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT INT TERM
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "missing $1"; }
+
+need curl
+need uname
+mkdir -p "$BIN_DIR" "$APP_DIR"
+
+case "$(uname -s)" in
+    Linux) os=linux ;;
+    Darwin) os=macos ;;
+    *) die "unsupported system: $(uname -s); use the Windows zip or build from source" ;;
+esac
+
+install_appimage() {
+    src="$1"
+    cp "$src" "$APP_DIR/Helix.AppImage"
+    chmod 755 "$APP_DIR/Helix.AppImage"
+    ln -sf "$APP_DIR/Helix.AppImage" "$BIN_DIR/helix"
+    say "installed $BIN_DIR/helix (AppImage)"
+}
+
+install_deb() {
+    src="$1"
+    need dpkg-deb
+    dpkg-deb -x "$src" "$APP_DIR"
+    ln -sf "$APP_DIR/opt/hydra-neo/hydra" "$BIN_DIR/helix"
+    say "installed $BIN_DIR/helix (deb payload)"
+}
+
+install_binary() {
+    src="$1"
+    cp "$src" "$APP_DIR/helix"
+    chmod 755 "$APP_DIR/helix"
+    ln -sf "$APP_DIR/helix" "$BIN_DIR/helix"
+    say "installed $BIN_DIR/helix"
+}
+
+# 1. A GitHub release asset.
+say "checking GitHub releases for $REPO"
+if curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" -o "$TMP/release.json" 2>/dev/null; then
+    urls="$(grep -o '"browser_download_url": *"[^"]*"' "$TMP/release.json" | cut -d'"' -f4 || true)"
+    asset=""
+    if [ "$os" = linux ]; then
+        asset="$(printf '%s\n' "$urls" | grep -E '\.AppImage$' | head -1 || true)"
+        [ -n "$asset" ] || asset="$(printf '%s\n' "$urls" | grep -E '\.deb$' | head -1 || true)"
+    fi
+    if [ -n "$asset" ]; then
+        say "downloading $(basename "$asset")"
+        curl -fsSL "$asset" -o "$TMP/package"
+        case "$asset" in
+            *.AppImage) install_appimage "$TMP/package" ;;
+            *.deb) install_deb "$TMP/package" ;;
+        esac
+    fi
+fi
+
+# 2. The newest successful CI build artifact. Artifacts need an authenticated
+#    gh client, so this is skipped when gh is missing or logged out.
+if [ ! -x "$BIN_DIR/helix" ] && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+    say "looking for the newest successful build artifact"
+    run="$(gh run list --repo "$REPO" --workflow build.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)"
+    if [ -n "$run" ]; then
+        name="hydra-linux-x86_64"
+        if gh run download "$run" --repo "$REPO" --name "$name" --dir "$TMP/artifact" 2>/dev/null; then
+            appimage="$(find "$TMP/artifact" -type f -name '*.AppImage' | head -1)"
+            deb="$(find "$TMP/artifact" -type f -name '*.deb' | head -1)"
+            if [ -n "$appimage" ]; then
+                install_appimage "$appimage"
+            elif [ -n "$deb" ]; then
+                install_deb "$deb"
+            fi
+        fi
+    fi
+fi
+
+# 3. Build from source when there is no package yet.
+if [ ! -x "$BIN_DIR/helix" ]; then
+    say "no release or artifact found; building from source"
+    need git
+    need cargo
+    git clone --depth 1 "https://github.com/$REPO.git" "$TMP/src"
+    (cd "$TMP/src" && cargo build --release -p hydra-gpui)
+    install_binary "$TMP/src/target/release/hydra"
+fi
+
+# A desktop entry named helix.desktop, not Hydra's. It deliberately does not
+# claim hydralauncher:// so an installed Hydra keeps its handler.
+ICON="$APP_DIR/helix.png"
+if [ ! -f "$ICON" ]; then
+    curl -fsSL "https://raw.githubusercontent.com/$REPO/main/crates/hydra-gpui/resources/hydra.png" \
+        -o "$ICON" 2>/dev/null || true
+fi
+mkdir -p "$DESKTOP_DIR"
+cat > "$DESKTOP_DIR/helix.desktop" <<DESKTOP
+[Desktop Entry]
+Name=Helix
+Comment=Free game launcher
+Exec=$BIN_DIR/helix %U
+Terminal=false
+Type=Application
+Icon=$ICON
+StartupWMClass=helix
+Categories=Game;
+DESKTOP
+chmod 644 "$DESKTOP_DIR/helix.desktop"
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
+fi
+
+say "Helix is installed. Run: $BIN_DIR/helix"
+say "Data stays in ~/.config/helix-native; Hydra's data is untouched."

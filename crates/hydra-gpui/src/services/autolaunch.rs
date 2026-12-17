@@ -17,7 +17,7 @@ pub const APP_NAME: &str = "Helix";
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
 #[cfg(windows)]
-const RUN_NAME: &str = "Hydra Neo";
+const RUN_NAME: &str = "Helix";
 
 #[cfg(windows)]
 const STARTUP_APPROVED_KEY: &str =
@@ -201,7 +201,7 @@ fn legacy_neo_entry(key: &winreg::RegKey, exe: &str) -> std::io::Result<bool> {
                     || std::path::Path::new(path)
                         .file_name()
                         .and_then(|name| name.to_str())
-                        .is_some_and(|name| name.eq_ignore_ascii_case("Hydra Neo.exe")))
+                        .is_some_and(|name| name.eq_ignore_ascii_case("Helix.exe")))
         }))
 }
 

@@ -413,7 +413,7 @@ mod imp {
 
     impl ksni::Tray for HydraTray {
         fn id(&self) -> String {
-            "hydralauncher".into()
+            "helix".into()
         }
 
         fn title(&self) -> String {

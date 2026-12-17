@@ -419,7 +419,7 @@ fn helper() -> i32 {
         _ => {}
     }
 
-    gtk::glib::set_prgname(Some("hydralauncher"));
+    gtk::glib::set_prgname(Some("helix"));
     if let Err(error) = gtk::init() {
         eprintln!("steam page helper: GTK failed to start: {error}");
         return 2;

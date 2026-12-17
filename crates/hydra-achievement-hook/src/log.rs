@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_LOG_BYTES: u64 = 512 * 1024;
 const USER_DATA_OVERRIDE: &str = "HYDRA_USER_DATA";
-const USER_DATA_FOLDER: &str = "hydralauncher-native";
+const USER_DATA_FOLDER: &str = "helix-native";
 const LOGS_FOLDER: &str = "logs";
 const LOG_FILE: &str = "achievement-hook.txt";
 const OLD_LOG_FILE: &str = "achievement-hook.old.txt";
@@ -18,7 +18,7 @@ static LOCK: Mutex<()> = Mutex::new(());
 pub(crate) fn data_folder() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
-        .map(|folder| folder.join("hydra-neo").join("achievement-hook"))
+        .map(|folder| folder.join("helix").join("achievement-hook"))
 }
 
 fn windows_path(path: &str) -> PathBuf {

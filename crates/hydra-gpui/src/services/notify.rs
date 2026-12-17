@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 /// The app user model id: toasts are grouped under the installed app. The
 /// Electron app's id, so the toasts keep the user's notification settings.
 #[cfg(windows)]
-const APP_USER_MODEL_ID: &str = "gg.hydralauncher.hydra";
+const APP_USER_MODEL_ID: &str = "gg.helix.launcher";
 
 /// Registers the toasts' app id with Windows: its name and icon under
 /// `HKCU\Software\Classes\AppUserModelId`. Otherwise only the Electron app's
