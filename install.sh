@@ -32,7 +32,15 @@ install_appimage() {
     src="$1"
     cp "$src" "$APP_DIR/Helix.AppImage"
     chmod 755 "$APP_DIR/Helix.AppImage"
-    ln -sf "$APP_DIR/Helix.AppImage" "$BIN_DIR/helix"
+    # AppImages need FUSE. Without it, extract and run instead of failing.
+    printf '%s\n' \
+        '#!/bin/sh' \
+        "app=\"$APP_DIR/Helix.AppImage\"" \
+        'if [ -e /dev/fuse ] && command -v fusermount >/dev/null 2>&1; then' \
+        '    exec "$app" "$@"' \
+        'fi' \
+        'APPIMAGE_EXTRACT_AND_RUN=1 exec "$app" "$@"' > "$BIN_DIR/helix"
+    chmod 755 "$BIN_DIR/helix"
     say "installed $BIN_DIR/helix (AppImage)"
 }
 
