@@ -43,6 +43,7 @@ tl = "0.7"
 hydra-launch = { path = "../hydra-launch" }
 hydra-emulators = { path = "../hydra-emulators" }
 hydra-cloud-save = { path = "../hydra-cloud-save" }
+hydra-helix-account = { path = "../hydra-helix-account" }
 hydra-save-stats = { path = "../hydra-save-stats" }
 hydra-downloads = { path = "../hydra-downloads" }
 # torrent downloads and seeding: the libtorrent bridge

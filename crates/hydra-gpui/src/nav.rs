@@ -56,6 +56,8 @@ impl Location {
         match parts.next().unwrap_or("") {
             "catalogue" => RouteName::Catalogue,
             "library" => RouteName::Library,
+            "hydra-library" => RouteName::HydraLibrary,
+            "community" => RouteName::Community,
             "downloads" => RouteName::Downloads,
             "game" => RouteName::Game,
             "recompilation" => RouteName::Recompilation,
@@ -114,6 +116,8 @@ pub enum RouteName {
     Home,
     Catalogue,
     Library,
+    HydraLibrary,
+    Community,
     Downloads,
     Game,
     Recompilation,

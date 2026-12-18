@@ -1,0 +1,13 @@
+name = "helix-community-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-18"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "helix-community"
+database_id = "5119499c-a54e-4e36-9d16-894643c605c7"
+
+[vars]
+SUPABASE_URL = "https://juqofhvnnzhlewlhlkon.supabase.co"
+SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp1cW9maHZubnpobGV3bGhsa29uIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDk3NjIsImV4cCI6MjExMzE4NTc2Mn0.6AYBXgDOUarUdFF0_oPH81hpEfseqKhJlDFft3l6K9k"
+ALLOWED_ORIGINS = "https://helix-launcher.pages.dev,http://localhost:5173,http://localhost:3000"

@@ -182,32 +182,6 @@ cp "$REPO/binaries/umu/umu-run" "$REPO/binaries/7zzs" "$PAYLOAD/"
 # Hydra's license and notice (Apache 2.0, sections 4(a) and 4(d))
 cp "$REPO/LICENSE" "$REPO/NOTICE" "$PAYLOAD/"
 mkdir -p "$PAYLOAD/licenses" "$PAYLOAD/lib"
-# rclone (MIT), for Google Drive, OneDrive and Dropbox cloud saves. The app
-# finds it beside the executable, so users do not install it themselves.
-RCLONE_VERSION=1.76.1
-RCLONE_SHA256=76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31
-RCLONE_ZIP="$WORK/rclone.zip"
-echo "fetching rclone $RCLONE_VERSION"
-curl -fsSL --retry 3 "https://downloads.rclone.org/v$RCLONE_VERSION/rclone-v$RCLONE_VERSION-linux-amd64.zip" \
-  -o "$RCLONE_ZIP"
-printf '%s  %s\n' "$RCLONE_SHA256" "$RCLONE_ZIP" | sha256sum -c -
-python3 -I - "$RCLONE_ZIP" "$PAYLOAD/rclone" <<'PY'
-import shutil
-import sys
-import zipfile
-
-with zipfile.ZipFile(sys.argv[1]) as archive:
-    for name in archive.namelist():
-        if name.rsplit("/", 1)[-1] == "rclone":
-            with archive.open(name) as source, open(sys.argv[2], "wb") as target:
-                shutil.copyfileobj(source, target)
-            break
-    else:
-        raise SystemExit("rclone binary missing from archive")
-PY
-chmod 755 "$PAYLOAD/rclone"
-curl -fsSL --retry 3 "https://raw.githubusercontent.com/rclone/rclone/v$RCLONE_VERSION/COPYING" \
-  -o "$PAYLOAD/licenses/rclone-COPYING.txt"
 cp "$FFMPEG_PREFIX"/licenses/* "$PAYLOAD/licenses/"
 # The other third-party license texts, beside FFmpeg's (NOTICE lists them).
 # Legendary's are in legendary/ below.
@@ -247,7 +221,7 @@ cp "$REPO/crates/hydra-epic/data/epic-umu-map.json" "$REPO/crates/hydra-epic/dat
 for lib in "${ffmpeg_libs[@]}"; do
   cp -a "$FFMPEG_PREFIX"/lib/lib"$lib".so.* "$PAYLOAD/lib/"
 done
-executables=(hydra umu-run 7zzs rclone)
+executables=(hydra umu-run 7zzs)
 # Legendary and the Epic prerequisite runner, in legendary/ and epic/ beside
 # the executable, where Hydra looks for them
 if [ "$SKIP_LEGENDARY" = 0 ]; then

@@ -61,6 +61,8 @@ pub struct Shell {
     pending_catalogue_title: Option<String>,
     /// The speed history lives in the download slice for the session.
     downloads: Option<Entity<crate::pages::downloads::DownloadsPage>>,
+    hydra_library: Option<Entity<crate::pages::hydra_library::HydraLibraryPage>>,
+    community: Option<Entity<crate::pages::community::CommunityPage>>,
     settings: Option<Entity<crate::pages::settings::SettingsPage>>,
     notifications: Option<Entity<crate::pages::notifications::NotificationsPage>>,
     shop: Option<Entity<crate::pages::shop::ShopPage>>,
@@ -537,6 +539,8 @@ impl Shell {
             catalogue: None,
             pending_catalogue_title: None,
             downloads: None,
+            hydra_library: None,
+            community: None,
             settings: None,
             notifications: None,
             shop: None,
@@ -787,6 +791,54 @@ impl Shell {
             && let Some(page) = &self.downloads
         {
             page.update(cx, |p, _| p.release(window));
+        }
+        if route != RouteName::HydraLibrary
+            && let Some(page) = &self.hydra_library
+        {
+            page.update(cx, |p, _| p.close());
+        }
+        if route == RouteName::HydraLibrary {
+            let page = match &self.hydra_library {
+                Some(page) => page.clone(),
+                None => {
+                    let page = cx.new(crate::pages::hydra_library::HydraLibraryPage::new);
+                    cx.subscribe_in(
+                        &page,
+                        window,
+                        |this: &mut Shell, _, ev: &NavEvent, window, cx| {
+                            this.on_nav(ev.clone(), window, cx)
+                        },
+                    )
+                    .detach();
+                    self.hydra_library = Some(page.clone());
+                    page
+                }
+            };
+            page.update(cx, |p, cx| p.on_enter(cx));
+        }
+        if route != RouteName::Community
+            && let Some(page) = &self.community
+        {
+            page.update(cx, |p, _| p.close());
+        }
+        if route == RouteName::Community {
+            let page = match &self.community {
+                Some(page) => page.clone(),
+                None => {
+                    let page = cx.new(crate::pages::community::CommunityPage::new);
+                    cx.subscribe_in(
+                        &page,
+                        window,
+                        |this: &mut Shell, _, ev: &NavEvent, window, cx| {
+                            this.on_nav(ev.clone(), window, cx)
+                        },
+                    )
+                    .detach();
+                    self.community = Some(page.clone());
+                    page
+                }
+            };
+            page.update(cx, |p, cx| p.on_enter(cx));
         }
         if route == RouteName::Catalogue {
             // Settings > Download sources: "N download options" opens the
@@ -1259,6 +1311,12 @@ impl Render for Shell {
             (RouteName::Downloads, _) if self.downloads.is_some() => {
                 self.downloads.clone().unwrap().into_any_element()
             }
+            (RouteName::HydraLibrary, _) if self.hydra_library.is_some() => {
+                self.hydra_library.clone().unwrap().into_any_element()
+            }
+            (RouteName::Community, _) if self.community.is_some() => {
+                self.community.clone().unwrap().into_any_element()
+            }
             (RouteName::Catalogue, _) if self.catalogue.is_some() => {
                 self.catalogue.clone().unwrap().into_any_element()
             }
@@ -1485,9 +1543,6 @@ impl Render for Shell {
             }))
             .children(crate::whats_new::entity(cx).map(|notes| {
                 crate::overlay::window_layer(window, crate::overlay::priority::MODAL, notes)
-            }))
-            .children(crate::recap_takeover::entity(cx).map(|takeover| {
-                crate::overlay::window_layer(window, crate::overlay::priority::MODAL, takeover)
             }))
             .children(crate::screenshot_ui::manage_entity(cx).map(|manage| {
                 crate::overlay::window_layer(window, crate::overlay::priority::MODAL, manage)

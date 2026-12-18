@@ -2,9 +2,11 @@
 
 pub mod achievements;
 pub mod catalogue;
+pub mod community;
 pub mod downloads;
 pub mod home;
 pub mod home_data;
+pub mod hydra_library;
 pub mod leaderboards;
 pub mod notifications;
 pub(crate) mod notifications_data;

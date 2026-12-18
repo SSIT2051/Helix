@@ -1,0 +1,16 @@
+[package]
+name = "hydra-helix-account"
+description = "Optional Helix account (Supabase auth) shared by the launcher and cloud saves"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+hydra-db = { path = "../hydra-db" }
+hydra-safe-storage = { path = "../hydra-safe-storage" }
+log.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true

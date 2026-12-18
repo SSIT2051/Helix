@@ -26,7 +26,7 @@ use serde_json::{Map, Value, json};
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
 const CRAWL_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_DOWNLOADS: usize = 20_000;
-const REFRESH_DAYS: i64 = 7;
+pub const REFRESH_DAYS: i64 = 1;
 static REFRESHING: AtomicBool = AtomicBool::new(false);
 
 struct RefreshGuard;
@@ -581,6 +581,7 @@ fn direct_links(document: &Document, url: &str, page_title: &str) -> Vec<(String
 fn feed_link(html: &str, base: &str) -> Option<String> {
     let document = Document::from(html);
     for selector in [
+        "link[rel='helix-source']",
         "link[rel='alternate'][type='application/json']",
         "link[type='application/json']",
     ] {
@@ -602,6 +603,25 @@ fn feed_link(html: &str, base: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// A site can embed its feed as `<script id="helix-source"
+/// type="application/json">`, so one tag is all a template needs.
+fn embedded_feed(html: &str, url: &str) -> Option<Feed> {
+    let document = Document::from(html);
+    let selection = document.select("script#helix-source");
+    let node = selection.nodes().first()?;
+    let value: Value = serde_json::from_str(node.text().trim()).ok()?;
+    parse(value, url).ok()
+}
+
+/// A site-wide feed at `/.well-known/helix-source.json`.
+fn well_known_feed(url: &str) -> Option<String> {
+    let base = reqwest::Url::parse(url).ok()?;
+    let feed = base.join("/.well-known/helix-source.json").ok()?;
+    let body = get(feed.as_str()).ok()?;
+    serde_json::from_str::<Value>(&body).ok()?;
+    Some(feed.to_string())
 }
 
 /// A page that links straight to supported downloads. This is the generic
@@ -1108,18 +1128,22 @@ fn load(
     first_body: Option<&str>,
     options: CrawlOptions,
 ) -> Result<Feed, String> {
-    if crawl_site {
-        return crawl(url, first_body, options);
-    }
     let body = match first_body {
         Some(body) => body.to_string(),
         None => get(url)?,
     };
-    if body.contains('<')
-        && let Some(feed_url) = feed_link(&body, url)
-        && let Ok(feed) = fetch(&feed_url)
-    {
-        return Ok(feed);
+    if body.contains('<') {
+        if let Some(feed) = embedded_feed(&body, url) {
+            return Ok(feed);
+        }
+        if let Some(feed_url) = feed_link(&body, url).or_else(|| well_known_feed(url)) {
+            if let Ok(feed) = fetch(&feed_url) {
+                return Ok(feed);
+            }
+        }
+    }
+    if crawl_site {
+        return crawl(url, Some(&body), options);
     }
     parse_body(&body, url)
 }
@@ -1138,11 +1162,15 @@ pub fn add_with(db: &Db, url: &str, options: CrawlOptions) -> Result<String, Str
         return Ok(existing);
     }
     let body = get(url)?;
-    if body.contains('<')
-        && let Some(feed_url) = feed_link(&body, url)
-        && let Ok(feed) = fetch(&feed_url)
-    {
-        return store_feed(db, url, feed, false, options);
+    if body.contains('<') {
+        if let Some(feed) = embedded_feed(&body, url) {
+            return store_feed(db, url, feed, false, options);
+        }
+        if let Some(feed_url) = feed_link(&body, url).or_else(|| well_known_feed(url)) {
+            if let Ok(feed) = fetch(&feed_url) {
+                return store_feed(db, url, feed, false, options);
+            }
+        }
     }
     let crawl_site = is_root(url) && body.contains('<');
     let feed = match load(url, crawl_site, Some(&body), options) {
@@ -1483,12 +1511,33 @@ mod tests {
         );
         assert_eq!(
             feed_link(
+                r#"<link rel="helix-source" href="/helix-source.json">"#,
+                "https://example.com/games",
+            )
+            .as_deref(),
+            Some("https://example.com/helix-source.json")
+        );
+        assert_eq!(
+            feed_link(
                 r#"<a href="downloads.json">Download source</a>"#,
                 "https://example.com/games",
             )
             .as_deref(),
             Some("https://example.com/downloads.json")
         );
+    }
+
+    #[test]
+    fn reads_an_embedded_helix_source() {
+        let feed = embedded_feed(
+            r#"<script id="helix-source" type="application/json">
+                {"name":"Embedded","downloads":[{"title":"Game","uris":["https://example.com/game.zip"]}]}
+            </script>"#,
+            "https://example.com/games",
+        )
+        .unwrap();
+        assert_eq!(feed.name, "Embedded");
+        assert_eq!(feed.downloads.len(), 1);
     }
 
     #[test]

@@ -1,0 +1,850 @@
+//! The Helix community forum: the same posts and comments as the website,
+//! read and written from the launcher. Reads are public; posting needs the
+//! optional Helix account.
+
+use std::time::Instant;
+
+use gpui::{
+    AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, ScrollWheelEvent, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    Window, div, prelude::*, px,
+};
+use gpui_elements::editable_text::{EditableTextState, TextChanged, text_area};
+
+use crate::app::{self, tr, tr_count};
+use crate::components::input_viewport::area_viewport;
+use crate::components::text_field::{FieldTheme, text_field, text_state};
+use crate::components::{ButtonTheme, ScrollArea, button};
+use crate::services::community::{self, Comment, Post, Thread};
+use crate::theme::{self, hex, white};
+use crate::ui_thread;
+
+#[derive(Clone, Debug)]
+enum View {
+    List,
+    Thread(String),
+    Compose,
+}
+
+pub struct CommunityPage {
+    view: View,
+    sort: &'static str,
+    posts: Vec<Post>,
+    thread: Option<Thread>,
+    loading: bool,
+    busy: bool,
+    error: Option<String>,
+    compose_title: Entity<EditableTextState>,
+    compose_body: Entity<EditableTextState>,
+    comment: Entity<EditableTextState>,
+    scroll: ScrollArea,
+    _subs: Vec<Subscription>,
+}
+
+impl gpui::EventEmitter<crate::nav::NavEvent> for CommunityPage {}
+
+fn signed_in() -> bool {
+    hydra_helix_account::current(&app::db()).is_some()
+}
+
+fn token() -> Result<String, String> {
+    hydra_helix_account::access_token(&app::db()).map_err(|error| error.to_string())
+}
+
+fn time_label(seconds: i64) -> String {
+    chrono::DateTime::from_timestamp(seconds, 0)
+        .map(|date| date.format("%Y-%m-%d %H:%M").to_string())
+        .unwrap_or_default()
+}
+
+fn trim(text: &str, max: usize) -> String {
+    text.trim().chars().take(max).collect()
+}
+
+impl CommunityPage {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        let compose_title = text_state(cx);
+        let compose_body = text_state(cx);
+        let comment = text_state(cx);
+        let mut subs = Vec::new();
+        for field in [&compose_title, &compose_body, &comment] {
+            subs.push(
+                cx.subscribe(field, |page: &mut Self, _, _: &TextChanged, cx| {
+                    page.error = None;
+                    cx.notify();
+                }),
+            );
+        }
+        let mut page = CommunityPage {
+            view: View::List,
+            sort: "new",
+            posts: Vec::new(),
+            thread: None,
+            loading: false,
+            busy: false,
+            error: None,
+            compose_title,
+            compose_body,
+            comment,
+            scroll: ScrollArea::new(),
+            _subs: subs,
+        };
+        page.load(cx);
+        page
+    }
+
+    pub fn close(&mut self) {}
+
+    pub fn on_enter(&mut self, cx: &mut Context<Self>) {
+        self.scroll.reset();
+        self.view = View::List;
+        self.thread = None;
+        self.load(cx);
+    }
+
+    fn load(&mut self, cx: &mut Context<Self>) {
+        self.loading = true;
+        self.error = None;
+        let sort = self.sort.to_string();
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "community-posts",
+            move || {
+                let token = hydra_helix_account::current(&app::db())
+                    .and_then(|_| hydra_helix_account::access_token(&app::db()).ok());
+                community::list(&sort, token.as_deref())
+            },
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.loading = false;
+                    match result {
+                        Ok(posts) => page.posts = posts,
+                        Err(error) => page.error = Some(error),
+                    }
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn open_thread(&mut self, id: String, cx: &mut Context<Self>) {
+        self.view = View::Thread(id.clone());
+        self.loading = true;
+        self.error = None;
+        self.thread = None;
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "community-thread",
+            move || {
+                let token = hydra_helix_account::current(&app::db())
+                    .and_then(|_| hydra_helix_account::access_token(&app::db()).ok());
+                community::thread(&id, token.as_deref())
+            },
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.loading = false;
+                    match result {
+                        Ok(thread) => page.thread = Some(thread),
+                        Err(error) => page.error = Some(error),
+                    }
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn submit_post(&mut self, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        let title = trim(self.compose_title.read(cx).as_str(), 120);
+        let body = trim(self.compose_body.read(cx).as_str(), 10_000);
+        if title.chars().count() < 3 {
+            self.error = Some(tr("community.title_too_short").to_string());
+            cx.notify();
+            return;
+        }
+        if body.is_empty() {
+            self.error = Some(tr("community.body_required").to_string());
+            cx.notify();
+            return;
+        }
+        if !signed_in() {
+            self.error = Some(tr("community.sign_in_required").to_string());
+            cx.notify();
+            return;
+        }
+        self.busy = true;
+        self.error = None;
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "community-create",
+            move || token().and_then(|token| community::create(&title, &body, &token)),
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.busy = false;
+                    match result {
+                        Ok(_) => {
+                            page.compose_title
+                                .update(cx, |state, cx| state.emplace("", cx));
+                            page.compose_body
+                                .update(cx, |state, cx| state.emplace("", cx));
+                            page.view = View::List;
+                            page.load(cx);
+                        }
+                        Err(error) => page.error = Some(error),
+                    }
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn submit_comment(&mut self, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        let View::Thread(id) = self.view.clone() else {
+            return;
+        };
+        let body = trim(self.comment.read(cx).as_str(), 5_000);
+        if body.is_empty() {
+            self.error = Some(tr("community.comment_required").to_string());
+            cx.notify();
+            return;
+        }
+        if !signed_in() {
+            self.error = Some(tr("community.sign_in_required").to_string());
+            cx.notify();
+            return;
+        }
+        self.busy = true;
+        self.error = None;
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "community-comment",
+            move || token().and_then(|token| community::comment(&id, &body, &token)),
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.busy = false;
+                    match result {
+                        Ok(_) => {
+                            page.comment.update(cx, |state, cx| state.emplace("", cx));
+                            if let View::Thread(id) = page.view.clone() {
+                                page.open_thread(id, cx);
+                            }
+                        }
+                        Err(error) => page.error = Some(error),
+                    }
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn vote(&mut self, kind: &'static str, id: String, value: i64, cx: &mut Context<Self>) {
+        if !signed_in() {
+            self.error = Some(tr("community.sign_in_required").to_string());
+            cx.notify();
+            return;
+        }
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "community-vote",
+            move || token().and_then(|token| community::vote(kind, &id, value, &token)),
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    if let Err(error) = result {
+                        page.error = Some(error);
+                    } else if let View::Thread(id) = page.view.clone() {
+                        page.open_thread(id, cx);
+                    } else {
+                        page.load(cx);
+                    }
+                    cx.notify();
+                });
+            },
+        );
+    }
+
+    fn tab(&self, label: SharedString, active: bool) -> AnyElement {
+        div()
+            .px(px(14.))
+            .py(px(7.))
+            .rounded(px(8.))
+            .text_size(px(13.))
+            .font_weight(if active {
+                FontWeight::SEMIBOLD
+            } else {
+                FontWeight::NORMAL
+            })
+            .text_color(if active {
+                hex(theme::BODY)
+            } else {
+                hex(theme::MUTED)
+            })
+            .bg(if active { white(0.08) } else { white(0.0) })
+            .child(label)
+            .into_any_element()
+    }
+
+    fn vote_column(
+        &self,
+        id: String,
+        score: i64,
+        user_vote: i64,
+        kind: &'static str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let up = user_vote == 1;
+        let down = user_vote == -1;
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(2.))
+            .child(
+                div()
+                    .id(SharedString::from(format!("community-up-{id}")))
+                    .px(px(6.))
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .text_color(if up {
+                        hex(theme::BRAND_TEAL)
+                    } else {
+                        hex(theme::MUTED)
+                    })
+                    .hover(|style| style.bg(white(0.08)))
+                    .on_click(cx.listener({
+                        let id = id.clone();
+                        move |page: &mut Self, _, _, cx| {
+                            cx.stop_propagation();
+                            page.vote(kind, id.clone(), if up { 0 } else { 1 }, cx)
+                        }
+                    }))
+                    .child("▲"),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(hex(theme::BODY))
+                    .child(score.to_string()),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!("community-down-{id}")))
+                    .px(px(6.))
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .text_color(if down {
+                        hex(theme::DANGER)
+                    } else {
+                        hex(theme::MUTED)
+                    })
+                    .hover(|style| style.bg(white(0.08)))
+                    .on_click(cx.listener({
+                        let id = id.clone();
+                        move |page: &mut Self, _, _, cx| {
+                            cx.stop_propagation();
+                            page.vote(kind, id.clone(), if down { 0 } else { -1 }, cx)
+                        }
+                    }))
+                    .child("▼"),
+            )
+            .into_any_element()
+    }
+
+    fn post_card(&self, index: usize, post: &Post, cx: &mut Context<Self>) -> AnyElement {
+        let open = post.id.clone();
+        let body: String = post.body.replace('\n', " ").chars().take(220).collect();
+        div()
+            .id(SharedString::from(format!("community-post-{}", post.id)))
+            .w_full()
+            .p(px(16.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(white(0.08))
+            .bg(white(0.03))
+            .hover(|style| style.bg(white(0.05)))
+            .cursor_pointer()
+            .on_click(
+                cx.listener(move |page: &mut Self, _, _, cx| page.open_thread(open.clone(), cx)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(12.))
+                    .child(self.vote_column(
+                        post.id.clone(),
+                        post.score,
+                        post.user_vote,
+                        "post",
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(5.))
+                            .min_w(px(0.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .child(
+                                        div()
+                                            .text_size(px(11.))
+                                            .text_color(hex(theme::MUTED))
+                                            .child(format!("#{}", index + 1)),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(16.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(hex(theme::BODY))
+                                            .child(post.title.clone()),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(hex(theme::MUTED))
+                                    .child(format!(
+                                        "{} · {} · {}",
+                                        post.author_username,
+                                        time_label(post.created_at),
+                                        tr_count(
+                                            "community.comments",
+                                            post.comment_count as f64,
+                                            &[],
+                                        )
+                                    )),
+                            )
+                            .when_some(post.game_title.clone(), |d, game| {
+                                d.child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(hex(theme::BRAND_TEAL))
+                                        .child(game),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .text_size(px(12.5))
+                                    .text_color(hex(theme::BODY))
+                                    .child(body),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn list(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let header = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(12.))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .id("community-new-tab")
+                            .cursor_pointer()
+                            .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                                page.sort = "new";
+                                page.load(cx);
+                            }))
+                            .child(self.tab(tr("community.new"), self.sort == "new")),
+                    )
+                    .child(
+                        div()
+                            .id("community-top-tab")
+                            .cursor_pointer()
+                            .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                                page.sort = "top";
+                                page.load(cx);
+                            }))
+                            .child(self.tab(tr("community.top"), self.sort == "top")),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap(px(8.))
+                    .child(
+                        button("community-refresh", ButtonTheme::Outline)
+                            .label(tr("community.refresh"))
+                            .on_click(cx.listener(|page: &mut Self, _, _, cx| page.load(cx))),
+                    )
+                    .child(
+                        button("community-website", ButtonTheme::Outline)
+                            .label(tr("community.open_website"))
+                            .on_click(|_, _, _| {
+                                crate::services::checkout::open_external(community::WEBSITE)
+                            }),
+                    )
+                    .child(
+                        button("community-compose", ButtonTheme::Primary)
+                            .label(tr("community.new_post"))
+                            .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                                page.view = View::Compose;
+                                page.error = None;
+                                cx.notify();
+                            })),
+                    ),
+            );
+        let body: AnyElement = if self.loading && self.posts.is_empty() {
+            div()
+                .py(px(60.))
+                .flex()
+                .justify_center()
+                .text_color(hex(theme::MUTED))
+                .child(tr("community.loading"))
+                .into_any_element()
+        } else if self.posts.is_empty() {
+            div()
+                .py(px(60.))
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(8.))
+                .text_color(hex(theme::MUTED))
+                .child(tr("community.empty"))
+                .child(
+                    button("community-first-post", ButtonTheme::Primary)
+                        .label(tr("community.new_post"))
+                        .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                            page.view = View::Compose;
+                            page.error = None;
+                            cx.notify();
+                        })),
+                )
+                .into_any_element()
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .children(
+                    self.posts
+                        .iter()
+                        .enumerate()
+                        .map(|(index, post)| self.post_card(index, post, cx))
+                        .collect::<Vec<_>>(),
+                )
+                .into_any_element()
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(header)
+            .child(body)
+            .into_any_element()
+    }
+
+    fn compose(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let body = div()
+            .h(px(180.))
+            .p(px(10.))
+            .rounded(px(8.))
+            .border_1()
+            .border_color(white(0.12))
+            .bg(hex(theme::BACKGROUND))
+            .child(
+                area_viewport(
+                    text_area("community-compose-input")
+                        .state(self.compose_body.downgrade())
+                        .placeholder(tr("community.body_placeholder"))
+                        .placeholder_color(hex(theme::MUTED))
+                        .caret_color(theme::hsla(hex(theme::BODY)))
+                        .caret_w(px(1.))
+                        .size_full()
+                        .text_size(px(13.))
+                        .text_color(hex(theme::BODY)),
+                    &self.compose_body,
+                )
+                .scrollbar_margin(px(10.), px(10.)),
+            );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        button("community-compose-back", ButtonTheme::Outline)
+                            .label(tr("community.back"))
+                            .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                                page.view = View::List;
+                                page.error = None;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(20.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(hex(theme::BODY))
+                            .child(tr("community.new_post")),
+                    ),
+            )
+            .when(!signed_in(), |d| {
+                d.child(
+                    div()
+                        .p(px(12.))
+                        .rounded(px(8.))
+                        .bg(white(0.06))
+                        .text_size(px(12.))
+                        .text_color(hex(theme::MUTED))
+                        .child(tr("community.sign_in_required")),
+                )
+            })
+            .child(text_field(
+                "community-compose-title",
+                &self.compose_title,
+                tr("community.title_placeholder"),
+                FieldTheme::Dark,
+            ))
+            .child(body)
+            .child(
+                div().flex().justify_end().child(
+                    button("community-compose-submit", ButtonTheme::Primary)
+                        .disabled(self.busy || !signed_in())
+                        .label(if self.busy {
+                            tr("community.posting")
+                        } else {
+                            tr("community.post")
+                        })
+                        .on_click(cx.listener(|page: &mut Self, _, _, cx| page.submit_post(cx))),
+                ),
+            )
+            .into_any_element()
+    }
+
+    fn thread_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(thread) = self.thread.clone() else {
+            return div()
+                .py(px(60.))
+                .flex()
+                .justify_center()
+                .text_color(hex(theme::MUTED))
+                .child(tr("community.loading"))
+                .into_any_element();
+        };
+        let post = thread.post.clone();
+        let comments = thread
+            .comments
+            .iter()
+            .map(|comment: &Comment| {
+                div()
+                    .p(px(12.))
+                    .rounded(px(8.))
+                    .bg(white(0.03))
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(hex(theme::MUTED))
+                            .child(format!(
+                                "{} · {}",
+                                comment.author_username,
+                                time_label(comment.created_at)
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(hex(theme::BODY))
+                            .child(comment.body.clone()),
+                    )
+                    .into_any_element()
+            })
+            .collect::<Vec<_>>();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(14.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        button("community-thread-back", ButtonTheme::Outline)
+                            .label(tr("community.back"))
+                            .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                                page.view = View::List;
+                                page.thread = None;
+                                page.error = None;
+                                page.load(cx);
+                            })),
+                    )
+                    .child(
+                        button("community-thread-website", ButtonTheme::Outline)
+                            .label(tr("community.open_website"))
+                            .on_click(|_, _, _| {
+                                crate::services::checkout::open_external(community::WEBSITE)
+                            }),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(12.))
+                    .child(self.vote_column(
+                        post.id.clone(),
+                        post.score,
+                        post.user_vote,
+                        "post",
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .text_size(px(22.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(hex(theme::BODY))
+                                    .child(post.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(hex(theme::MUTED))
+                                    .child(format!(
+                                        "{} · {}",
+                                        post.author_username,
+                                        time_label(post.created_at)
+                                    )),
+                            )
+                            .when_some(post.game_title.clone(), |d, game| {
+                                d.child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .text_color(hex(theme::BRAND_TEAL))
+                                        .child(game),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .text_color(hex(theme::BODY))
+                                    .child(post.body.clone()),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(15.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(hex(theme::BODY))
+                    .child(tr_count(
+                        "community.comments_title",
+                        thread.comments.len() as f64,
+                        &[],
+                    )),
+            )
+            .child(div().flex().flex_col().gap(px(8.)).children(comments))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(8.))
+                    .child(div().flex_1().child(text_field(
+                        "community-comment-field",
+                        &self.comment,
+                        tr("community.comment_placeholder"),
+                        FieldTheme::Dark,
+                    )))
+                    .child(
+                        button("community-comment-submit", ButtonTheme::Primary)
+                            .disabled(self.busy || !signed_in())
+                            .label(if self.busy {
+                                tr("community.posting")
+                            } else {
+                                tr("community.comment")
+                            })
+                            .on_click(
+                                cx.listener(|page: &mut Self, _, _, cx| page.submit_comment(cx)),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    }
+}
+
+impl Render for CommunityPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let now = Instant::now();
+        let body = match self.view.clone() {
+            View::List => self.list(cx),
+            View::Compose => self.compose(cx),
+            View::Thread(_) => self.thread_view(cx),
+        };
+        let column = div()
+            .w_full()
+            .max_w(px(900.))
+            .mx(px(24.))
+            .py(px(24.))
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(
+                div()
+                    .text_size(px(26.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(hex(theme::BODY))
+                    .child(tr("community.title")),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(hex(theme::MUTED))
+                    .child(tr("community.subtitle")),
+            )
+            .when_some(self.error.clone(), |d, error| {
+                d.child(
+                    div()
+                        .p(px(10.))
+                        .rounded(px(8.))
+                        .bg(white(0.06))
+                        .text_size(px(12.))
+                        .text_color(hex(theme::DANGER))
+                        .child(error),
+                )
+            })
+            .child(body);
+        let content = self.scroll.render(now, window, column);
+        div()
+            .id("community-page")
+            .size_full()
+            .on_scroll_wheel(
+                cx.listener(|page: &mut Self, event: &ScrollWheelEvent, _, cx| {
+                    if page.scroll.wheel(event) {
+                        cx.notify();
+                    }
+                }),
+            )
+            .child(content)
+    }
+}

@@ -41,6 +41,7 @@ pub mod game_requests;
 pub mod game_visibility_migration;
 pub mod gamification;
 pub mod html_sanitizer;
+pub mod hydra_library;
 pub mod integrations;
 pub mod leaderboards;
 pub mod library;

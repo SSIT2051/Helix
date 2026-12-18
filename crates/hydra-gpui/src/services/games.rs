@@ -1,7 +1,7 @@
 //! Playing games: the process watcher (hydra-launch) and the Play / Close
 //! actions. Views observe the `Games` entity for the running set.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use gpui::{App, AppContext, Entity, Global, SharedString};
@@ -24,6 +24,9 @@ pub struct Games {
     /// The last running library game, and its session (ms)
     pub shown: Option<String>,
     pub session_ms: u64,
+    /// Last reported session length for each running game, kept so a session
+    /// that ends between two watcher ticks can still be sent to the leaderboard.
+    sessions: HashMap<String, u64>,
 }
 
 struct GamesGlobal(Entity<Games>);
@@ -153,27 +156,40 @@ pub fn init(cx: &mut App) {
 fn on_running(running: Vec<Running>, cx: &mut App) {
     let Some(entity) = entity(cx) else { return };
     let session = running.last().map(|r| r.session_millis).unwrap_or(0);
+    let sessions: HashMap<String, u64> = running
+        .iter()
+        .map(|r| (r.id.clone(), r.session_millis))
+        .collect();
     let shown = shown_game(&running);
     let ids: HashSet<String> = running.into_iter().map(|r| r.id).collect();
     // screenshot capture follows the running games
     crate::screenshots::on_running_games(&ids);
-    let (changed, started, shown_changed) = entity.update(cx, |g, cx| {
+    let (changed, started, shown_changed, exited) = entity.update(cx, |g, cx| {
         g.session_ms = session;
         let shown_changed = g.shown != shown.as_ref().map(|(id, ..)| id.clone());
         g.shown = shown.as_ref().map(|(id, ..)| id.clone());
         let started: Vec<String> = ids.difference(&g.running).cloned().collect();
+        let exited: Vec<(String, u64)> = g
+            .running
+            .difference(&ids)
+            .filter_map(|id| g.sessions.get(id).map(|ms| (id.clone(), *ms)))
+            .collect();
         let changed = g.running != ids;
         if changed {
             g.running = ids;
         }
+        g.sessions = sessions;
         if changed || shown_changed {
             cx.notify();
         }
-        (changed, started, shown_changed)
+        (changed, started, shown_changed, exited)
     });
     if changed {
         // the game page's cloud saves (a running game blocks manual syncs)
         crate::cloud_save::page::on_games_running();
+        for (id, millis) in exited {
+            upload_playtime(&id, millis);
+        }
     }
     if shown_changed {
         // the sidebar's "playing" row
@@ -209,6 +225,40 @@ fn on_running(running: Vec<Running>, cx: &mut App) {
         super::downloads::touch(cx);
         shell::reload_library(cx);
     }
+}
+
+/// Send a finished session to the Helix leaderboard, if the user signed in.
+fn upload_playtime(id: &str, session_millis: u64) {
+    let seconds = (session_millis / 1000) as i64;
+    if seconds < 5 {
+        return;
+    }
+    let Some((shop, object_id)) = id.split_once(':') else {
+        return;
+    };
+    let db = app::db();
+    if hydra_helix_account::current(&db).is_none() {
+        return;
+    }
+    let title = db
+        .get_in::<Value>(keys::GAMES, id)
+        .and_then(|game| {
+            game.get("title")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .unwrap_or_default();
+    let shop = shop.to_string();
+    let object_id = object_id.to_string();
+    ui_thread::spawn(
+        "helix-playtime",
+        move || hydra_helix_account::record_playtime(&db, &shop, &object_id, &title, seconds),
+        |result, _| {
+            if let Err(error) = result {
+                log::warn!("Helix playtime upload failed: {error}");
+            }
+        },
+    );
 }
 
 /// The last running library game, unless a concealed duplicate that is

@@ -1,6 +1,6 @@
-//! pages/home: the Hydra Recap 2026 banner, the Hot now / Top games of the
-//! week / Games to beat buttons (the flame animates while Hot is hovered),
-//! Surprise me (Steam250), and twelve catalogue cards.
+//! pages/home: the Helix banner, the Hot now / Top games of the week /
+//! Games to beat buttons (the flame animates while Hot is hovered), Surprise
+//! me (Steam250), and twelve catalogue cards.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -8,25 +8,23 @@ use std::time::Instant;
 
 use gpui::{
     BoxShadow, Context, EventEmitter, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, RenderImage, StatefulInteractiveElement, Styled, Window, canvas, div, img, prelude::*,
-    px, relative,
+    Render, RenderImage, StatefulInteractiveElement, Styled, Window, div, img, prelude::*, px,
+    relative,
 };
 use hydra_core::api::{ApiError, HydraApi, Options};
-use hydra_media::clip::Clip;
 use serde_json::Value;
 
 use crate::app::{self, tr};
 use crate::components::game_card::{CatalogueCard, game_card};
 use crate::components::skeleton::skeleton;
 use crate::components::{ButtonTheme, ScrollArea, button};
-use crate::geom::{POSITION_CENTER, cover_fit_at, image_aspect, scaled};
 use crate::nav::{GameRoute, NavEvent, encode};
 use crate::pages::home_data;
-use crate::theme::{self, Tween, black, ease, hex};
+use crate::theme::{self, black, hex};
 use crate::{gifs, shell, ui_thread};
 
 /// `GET /catalogue/featured?language=` (public): Big Picture's hero, with a
-/// fixed "en". The main window shows the Recap banner in its place.
+/// fixed "en". The main window shows the Helix banner in its place.
 pub fn fetch_featured(api: &HydraApi, language: &str) -> Result<Value, ApiError> {
     api.get(
         "/catalogue/featured",
@@ -57,27 +55,11 @@ pub fn fetch_catalogue(
     api.get(&format!("/catalogue/{category}"), &query, Options::public())
 }
 
-/// The Hydra Recap 2026 banner: a 1920x620 VP9 WebM, 24 s at
-/// 30 fps without sound, and its first frame as a WebP poster. The title is
-/// part of the video, so nothing is drawn on it.
-static RECAP_VIDEO: &[u8] = include_bytes!("../../assets/recap/recap-2026-banner.webm");
-static RECAP_POSTER: &[u8] = include_bytes!("../../assets/recap/recap-2026-banner-poster.webp");
-/// The banner's own 3840x1240 ratio (`aspect-ratio: 3840 / 1240`): the
-/// height is known before the video loads, and narrow windows show the
-/// whole frame.
-const RECAP_ASPECT: f32 = 3840.0 / 1240.0;
-/// `object-position: center 45%`: wide windows crop the top and bottom, and
-/// the banner's title block sits a little above the middle.
-const RECAP_FOCUS_Y: f32 = 0.45;
 /// The hero's `max-height`, and in a window at least 800px tall.
 const HERO_MAX_HEIGHT: f32 = 300.0;
 const HERO_TALL_MAX_HEIGHT: f32 = 400.0;
-/// `transform: scale(1.02)` on hover: the zoom added at the hover's end.
-const HERO_HOVER_ZOOM: f32 = 0.02;
 
 thread_local! {
-    /// The poster, decoded once: returning to Home paints it at once.
-    static RECAP_STILL: RefCell<Option<Arc<RenderImage>>> = const { RefCell::new(None) };
     /// The shuffled Steam250 list and position.
     static RANDOM: RefCell<(Vec<(String, String)>, usize)> = const { RefCell::new((Vec::new(), 0)) };
 }
@@ -132,11 +114,6 @@ pub struct HomePage {
     loading: bool,
     request: u64,
     cards: Vec<CatalogueCard>,
-    /// The banner's poster, then its newest video frame over it.
-    poster: Option<Arc<RenderImage>>,
-    clip: Option<Arc<Clip>>,
-    frame: Option<Arc<RenderImage>>,
-    hero_hover: Tween,
     hot_hovered: bool,
     random_ready: bool,
     started: Instant,
@@ -154,16 +131,11 @@ impl HomePage {
             loading: true,
             request: 0,
             cards: Vec::new(),
-            poster: RECAP_STILL.with(|s| s.borrow().clone()),
-            clip: None,
-            frame: None,
-            hero_hover: Tween::new(0.0, 200.0, ease),
             hot_hovered: false,
             random_ready: RANDOM.with(|r| !r.borrow().0.is_empty()),
             started: Instant::now(),
             retired: Vec::new(),
         };
-        page.load_banner(window, cx);
         page.load_catalogue("hot", window, cx);
         if !page.random_ready {
             Self::load_random(cx);
@@ -176,55 +148,10 @@ impl HomePage {
         let images = self
             .retired
             .drain(..)
-            .chain(self.poster.take())
-            .chain(self.frame.take())
             .chain(self.cards.iter_mut().filter_map(|c| c.cover.take()));
         for image in images {
             let _ = window.drop_image(image);
         }
-    }
-
-    /// The banner: the poster (decoded once per session), then the video,
-    /// looping, while it is on screen. With reduced motion (Windows' "Show
-    /// animations" off, and always on software rendering, where every frame
-    /// is drawn on the CPU) the poster stays.
-    fn load_banner(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.poster.is_none() {
-            let weak = cx.entity().downgrade();
-            ui_thread::spawn(
-                "recap-poster",
-                || {
-                    image::load_from_memory(RECAP_POSTER)
-                        .map_err(|error| log::warn!(target: "renderer", "recap poster: {error}"))
-                        .ok()
-                        .map(|image| crate::images::render_image(image.to_rgba8()))
-                },
-                move |poster, cx| {
-                    let Some(poster) = poster else { return };
-                    RECAP_STILL.with(|s| *s.borrow_mut() = Some(poster.clone()));
-                    let _ = weak.update(cx, |page, cx| {
-                        page.poster = Some(poster);
-                        cx.notify();
-                    });
-                },
-            );
-        }
-        if !theme::reduced_motion() {
-            self.start_clip(window, cx);
-        }
-    }
-
-    fn start_clip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // frames at the drawn width at most (the window's: the hero spans it)
-        let width = (f32::from(window.viewport_size().width) * app::scale()).ceil() as u32;
-        let weak = cx.entity().downgrade();
-        let clip = Clip::start(RECAP_VIDEO.to_vec(), width, move || {
-            let weak = weak.clone();
-            ui_thread::invoke(move |cx| {
-                let _ = weak.update(cx, |_, cx| cx.notify());
-            });
-        });
-        self.clip = Some(Arc::new(clip));
     }
 
     /// `/catalogue/{category}?take=12&skip=0&downloadSourceIds[]=…`
@@ -349,40 +276,22 @@ impl HomePage {
         }
     }
 
-    /// button.hero: the Recap banner, which opens hydrarecap.com. `fill`: a
-    /// theme's grid gives it its flexible row (what the header and the
-    /// cards leave) in place of its own height.
-    fn hero(
-        &mut self,
-        now: Instant,
-        tall: bool,
-        fill: bool,
-        reduced: bool,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
-        if let Some(clip) = &self.clip
-            && let Some(frame) = clip.take_frame()
-            && let Some(old) = self
-                .frame
-                .replace(Arc::new(RenderImage::new(vec![image::Frame::new(frame)])))
-        {
-            self.retired.push(old);
-        }
-        // reduced motion: no zoom on hover
-        let t = if reduced {
-            0.0
-        } else {
-            self.hero_hover.value(now)
-        };
-        let media = self.frame.clone().or_else(|| self.poster.clone());
-        let clip = self.clip.clone();
+    /// button.hero: the Helix banner. `fill`: a theme's grid gives it its
+    /// flexible row (what the header and the cards leave) in place of its
+    /// own height.
+    fn hero(&mut self, tall: bool, fill: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
         div()
             .id("home-hero")
             .relative()
             .w_full()
             // `max-height: 300px` (400px in a window at least 800px tall)
             .when(!fill, |d| {
-                d.max_h(px(if tall {
+                d.h(px(if tall {
+                    HERO_TALL_MAX_HEIGHT
+                } else {
+                    HERO_MAX_HEIGHT
+                }))
+                .max_h(px(if tall {
                     HERO_TALL_MAX_HEIGHT
                 } else {
                     HERO_MAX_HEIGHT
@@ -430,63 +339,47 @@ impl HomePage {
                 )
             })
             .when(fill, fill_rest)
-            .cursor_pointer()
-            .when(!reduced, |d| {
-                d.on_hover(cx.listener(|page: &mut HomePage, hovered: &bool, _, cx| {
-                    page.hero_hover
-                        .set(if *hovered { 1.0 } else { 0.0 }, Instant::now());
-                    cx.notify();
-                }))
-            })
-            .on_click(|_, _, _| crate::recap_takeover::open_recap())
-            // `aspect-ratio: 3840 / 1240`: the height follows the width, up
-            // to the max-height (on the box itself, Taffy narrows the width
-            // to keep the ratio under the max-height instead)
-            .when(!fill, |d| {
-                d.child(div().w_full().aspect_ratio(RECAP_ASPECT))
-            })
-            // video.hero__media (a theme's opacity: `.hero video { opacity: 0 }`)
+            .child(div().absolute().inset_0().bg(hex(0x171a2b)))
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top_0()
+                    .bottom_0()
+                    .w(px(6.))
+                    .bg(hex(theme::BRAND_BLUE)),
+            )
             .child(
                 div()
                     .absolute()
                     .inset_0()
-                    .opacity(crate::custom_theme::apply::shown(
-                        crate::custom_theme::slot::HERO_MEDIA,
-                    ))
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .px(px(48.))
                     .child(
-                        canvas(
-                            |_, _, _| (),
-                            move |bounds, _, window, _| {
-                                // on screen (inside the page's viewport): it
-                                // plays; scrolled away, it waits
-                                if let Some(clip) = &clip
-                                    && window.content_mask().bounds.intersects(&bounds)
-                                {
-                                    clip.seen();
-                                }
-                                let Some(media) = media else { return };
-                                // `transform: scale(1.02)` on hover scales the
-                                // video's box about its middle; object-fit
-                                // covers that box
-                                let fit = cover_fit_at(
-                                    scaled(bounds, 1.0 + HERO_HOVER_ZOOM * t),
-                                    image_aspect(&media),
-                                    POSITION_CENTER,
-                                    RECAP_FOCUS_Y,
-                                );
-                                let _ = window.paint_image(
-                                    bounds,
-                                    fit,
-                                    Default::default(),
-                                    0.0,
-                                    media,
-                                    0,
-                                    false,
-                                );
-                            },
-                        )
-                        .absolute()
-                        .inset_0(),
+                        div()
+                            .text_size(px(44.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(hex(theme::MUTED))
+                            .child("Helix"),
+                    )
+                    .child(
+                        div()
+                            .pt(px(8.))
+                            .max_w(px(620.))
+                            .text_size(px(16.))
+                            .text_color(hex(theme::BODY))
+                            .child(tr("home.hero_body")),
+                    )
+                    .child(
+                        div().pt(px(20.)).child(
+                            button("home-hero-surprise", ButtonTheme::Primary)
+                                .label(tr("home.hero_action"))
+                                .on_click(cx.listener(|page: &mut HomePage, _, _, cx| {
+                                    page.surprise(cx);
+                                })),
+                        ),
                     ),
             )
             .child(
@@ -795,9 +688,7 @@ impl HomePage {
     }
 
     fn animating(&self, now: Instant) -> bool {
-        self.hero_hover.running(now)
-            || self.cards.iter().any(|c| c.hover.running(now))
-            || self.loading
+        self.cards.iter().any(|c| c.hover.running(now)) || self.loading
     }
 }
 
@@ -827,19 +718,7 @@ impl Render for HomePage {
             |s| s.grid_fill_rows,
         )
         .unwrap_or(false);
-        // Windows' "Show animations" (prefers-reduced-motion) turned on: the
-        // video stops and the poster stays; turned off: it plays again
-        let reduced = theme::reduced_motion();
-        if reduced {
-            if self.clip.take().is_some()
-                && let Some(frame) = self.frame.take()
-            {
-                let _ = window.drop_image(frame);
-            }
-        } else if self.clip.is_none() {
-            self.start_clip(window, cx);
-        }
-        let hero = self.hero(now, tall, fill, reduced, cx);
+        let hero = self.hero(tall, fill, cx);
         let header = self.header(cx);
         let title = self.title();
         let grid = self.grid(now, width, cx);

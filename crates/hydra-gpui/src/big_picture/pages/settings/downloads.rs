@@ -177,8 +177,10 @@ pub fn refresh(cx: &mut App) {
     if due {
         let db = crate::app::db();
         crate::ui_thread::spawn(
-            "bp-settings-sources-weekly",
-            move || hydra_core::local_sources::refresh_due(&db, 7),
+            "bp-settings-sources-daily",
+            move || {
+                hydra_core::local_sources::refresh_due(&db, hydra_core::local_sources::REFRESH_DAYS)
+            },
             |result, cx| {
                 if let Ok(count) = result
                     && count > 0

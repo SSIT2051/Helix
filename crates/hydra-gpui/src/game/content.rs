@@ -99,14 +99,14 @@ impl GamePage {
         let header = div()
             .relative()
             .w_full()
-            .h(px(72.))
+            .min_h(px(72.))
             .flex_none()
-            .rounded(px(8.))
+            .rounded(px(12.))
             .border_1()
-            .border_color(white(0.05))
-            .bg(hex(theme::BACKGROUND))
+            .border_color(white(0.08))
+            .bg(white(0.035))
             .shadow(vec![
-                BoxShadow::new(px(0.), px(4.), black(0.1)).blur_radius(px(12.)),
+                BoxShadow::new(px(0.), px(6.), black(0.16)).blur_radius(px(18.)),
             ])
             .map(|d| {
                 crate::custom_theme::apply::surface(
@@ -124,8 +124,9 @@ impl GamePage {
             .flex()
             .flex_col()
             .justify_center()
-            .gap(px(4.))
-            .px(px(17.))
+            .gap(px(8.))
+            .px(px(16.))
+            .py(px(10.))
             // section.description-header__info: the lines' direction and
             // alignment (a theme may run them on one row); the header and
             // the info are one element here
@@ -147,19 +148,63 @@ impl GamePage {
             .map(|d| {
                 if self.loaded {
                     let i18n = crate::app::i18n();
-                    d.child(
+                    let pill = |label: SharedString, value: SharedString| {
                         div()
-                            .text_size(px(theme::SMALL_SIZE))
-                            .font_weight(FontWeight::BOLD)
-                            .child(i18n.t_with(
-                                "game_details.release_date",
-                                &[("date", self.release_date.to_string().into())],
-                            )),
-                    )
-                    .child(div().text_size(px(theme::SMALL_SIZE)).child(i18n.t_with(
+                            .flex()
+                            .items_center()
+                            .gap(px(7.))
+                            .px(px(10.))
+                            .py(px(5.))
+                            .rounded(px(8.))
+                            .bg(white(0.055))
+                            .border_1()
+                            .border_color(white(0.06))
+                            .child(
+                                div()
+                                    .text_size(px(10.5))
+                                    .text_color(hex(theme::MUTED))
+                                    .child(label),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.5))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(hex(theme::BODY))
+                                    .child(value),
+                            )
+                    };
+                    let release = i18n.t_with(
+                        "game_details.release_date",
+                        &[("date", self.release_date.to_string().into())],
+                    );
+                    let publisher = i18n.t_with(
                         "game_details.publisher",
                         &[("publisher", self.publisher.to_string().into())],
-                    )))
+                    );
+                    let playtime = self
+                        .entry
+                        .as_ref()
+                        .map(|entry| {
+                            let hours = entry.game.displayed_play_time() / 3_600_000.0;
+                            if hours >= 0.05 {
+                                Some(format!("{hours:.1} h"))
+                            } else {
+                                None
+                            }
+                        })
+                        .flatten();
+                    d.child(pill(
+                        i18n.t("game_details.release_date_label").into(),
+                        release.into(),
+                    ))
+                    .child(pill(
+                        i18n.t("game_details.publisher_label").into(),
+                        publisher.into(),
+                    ))
+                    .child(pill("SOURCE".into(), self.route.shop.to_uppercase().into()))
+                    .children(playtime.map(|playtime| {
+                        pill(i18n.t("game_details.playtime").into(), playtime.into())
+                    }))
                 } else {
                     d.child(skeleton(Some(200.0), 16.0, 4.0, started))
                         .child(skeleton(Some(150.0), 16.0, 4.0, started))

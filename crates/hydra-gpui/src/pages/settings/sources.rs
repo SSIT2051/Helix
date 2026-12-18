@@ -95,8 +95,13 @@ impl SettingsPage {
             let db = app::db();
             let weak = cx.entity().downgrade();
             ui_thread::spawn(
-                "sources-weekly",
-                move || hydra_core::local_sources::refresh_due(&db, 7),
+                "sources-daily",
+                move || {
+                    hydra_core::local_sources::refresh_due(
+                        &db,
+                        hydra_core::local_sources::REFRESH_DAYS,
+                    )
+                },
                 move |result, cx| {
                     if let Ok(count) = result
                         && count > 0

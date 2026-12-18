@@ -72,6 +72,7 @@ pub mod game_root;
 pub mod launch;
 pub mod merge;
 pub mod model;
+pub mod oauth;
 pub mod paths;
 pub mod provider;
 pub mod recompilation;

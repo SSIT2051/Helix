@@ -1,15 +1,14 @@
 //! Settings → Cloud Save: choose where Helix keeps game saves.
 //!
-//! The save engine talks to the provider directly, so no Helix account or
+//! The save engine talks to the provider directly, so no Hydra account or
 //! subscription is involved. Local folders, WebDAV (Nextcloud, Synology,
-//! VPS/NAS) and rclone remotes (Google Drive, Dropbox, OneDrive, S3, ...)
-//! are supported.
+//! VPS/NAS), native Google Drive/OneDrive/Dropbox OAuth and Helix Cloud
+//! (Supabase, private per-user folder) are supported.
 
 use std::sync::OnceLock;
 
 use gpui::{
-    AnyElement, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Window, div,
-    prelude::*, px,
+    AnyElement, Context, Entity, IntoElement, ParentElement, SharedString, Styled, Window, div, px,
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use serde_json::{Map, Value, json};
@@ -34,8 +33,15 @@ pub struct State {
     password: Entity<EditableTextState>,
     password_visible: bool,
     has_password: bool,
-    remote: Entity<EditableTextState>,
-    path: Entity<EditableTextState>,
+    oauth_client_id: Entity<EditableTextState>,
+    oauth_client_secret: Entity<EditableTextState>,
+    oauth_secret_visible: bool,
+    has_oauth_secret: bool,
+    helix_username: Entity<EditableTextState>,
+    helix_password: Entity<EditableTextState>,
+    helix_password_visible: bool,
+    helix_email: Entity<EditableTextState>,
+    account: Option<hydra_helix_account::Session>,
     busy: bool,
     status: Option<SharedString>,
     status_ok: bool,
@@ -51,9 +57,17 @@ fn provider_options() -> &'static [SelectOption] {
             SelectOption::new("onedrive", tr("settings.cloud_save_onedrive")),
             SelectOption::new("dropbox", tr("settings.cloud_save_dropbox")),
             SelectOption::new("web-dav", tr("settings.cloud_save_webdav")),
-            SelectOption::new("rclone", tr("settings.cloud_save_rclone")),
+            SelectOption::new("helix-cloud", tr("settings.cloud_save_helix_cloud")),
         ]
     })
+}
+
+fn stored_oauth_secret() -> Option<hydra_cloud_save::provider::StoredSecret> {
+    prefs::get()
+        .get(CONFIG_KEY)
+        .cloned()
+        .and_then(|config| config.get("client_secret").cloned())
+        .and_then(|value| serde_json::from_value(value).ok())
 }
 
 fn stored_password() -> Option<hydra_cloud_save::provider::StoredSecret> {
@@ -87,18 +101,36 @@ fn text_of(state: &Entity<EditableTextState>, cx: &Context<SettingsPage>) -> Str
     state.read(cx).as_str().to_string()
 }
 
+fn account_error(error: &hydra_helix_account::Error) -> SharedString {
+    match error.0.as_str() {
+        "helix_username_taken" => tr("settings.cloud_save_account_taken"),
+        "helix_invalid_credentials" => tr("settings.cloud_save_account_invalid"),
+        "helix_username_invalid" => tr("settings.cloud_save_account_username_invalid"),
+        "helix_password_short" => tr("settings.cloud_save_account_password_short"),
+        "helix_account_required" => tr("settings.cloud_save_account_required"),
+        _ => tr("settings.cloud_save_account_failed"),
+    }
+}
+
 impl State {
     pub fn new(cx: &mut Context<SettingsPage>) -> Self {
         let folder = text_state(cx);
         let url = text_state(cx);
         let username = text_state(cx);
         let password = text_state(cx);
-        let remote = text_state(cx);
-        let path = text_state(cx);
+        let oauth_client_id = text_state(cx);
+        let oauth_client_secret = text_state(cx);
+        let helix_username = text_state(cx);
+        let helix_password = text_state(cx);
+        let helix_email = text_state(cx);
         let password_sub = cx
             .subscribe(&password, |_: &mut SettingsPage, _, _: &TextChanged, cx| {
                 cx.notify()
             });
+        let helix_password_sub = cx.subscribe(
+            &helix_password,
+            |_: &mut SettingsPage, _, _: &TextChanged, cx| cx.notify(),
+        );
         let mut state = Self {
             kind: "local".to_string(),
             provider: Select::default(),
@@ -108,18 +140,26 @@ impl State {
             password,
             password_visible: false,
             has_password: false,
-            remote,
-            path,
+            oauth_client_id,
+            oauth_client_secret,
+            oauth_secret_visible: false,
+            has_oauth_secret: false,
+            helix_username,
+            helix_password,
+            helix_password_visible: false,
+            helix_email,
+            account: None,
             busy: false,
             status: None,
             status_ok: true,
-            _subs: vec![password_sub],
+            _subs: vec![password_sub, helix_password_sub],
         };
         state.load(cx);
         state
     }
 
     fn load(&mut self, cx: &mut Context<SettingsPage>) {
+        self.account = hydra_helix_account::current(&app::db());
         let Some(config) = prefs::get().get(CONFIG_KEY).cloned() else {
             return;
         };
@@ -128,11 +168,13 @@ impl State {
             .and_then(Value::as_str)
             .unwrap_or("local")
             .to_string();
-        if self.kind == "rclone"
-            && let Some(provider) = config.get("provider").and_then(Value::as_str)
-            && hydra_cloud_save::provider::remote_for(provider).is_some()
-        {
-            self.kind = provider.to_string();
+        if self.kind == "rclone" {
+            self.kind = config
+                .get("provider")
+                .and_then(Value::as_str)
+                .filter(|provider| matches!(*provider, "gdrive" | "onedrive" | "dropbox"))
+                .unwrap_or("local")
+                .to_string();
         }
         let field = |key: &str| {
             config
@@ -144,13 +186,22 @@ impl State {
         set_text(&self.folder, &field("folder"), cx);
         set_text(&self.url, &field("url"), cx);
         set_text(&self.username, &field("username"), cx);
-        set_text(&self.remote, &field("remote"), cx);
-        set_text(&self.path, &field("path"), cx);
+        set_text(&self.oauth_client_id, &field("client_id"), cx);
+        self.has_oauth_secret = config
+            .get("client_secret")
+            .cloned()
+            .and_then(|value| {
+                serde_json::from_value::<hydra_cloud_save::provider::StoredSecret>(value).ok()
+            })
+            .map(|secret| !secret.reveal().is_empty())
+            .unwrap_or(false);
         self.has_password = stored_password()
             .map(|secret| !secret.reveal().is_empty())
             .unwrap_or(false);
         // Never show the stored secret; an empty field keeps it on save.
         set_text(&self.password, "", cx);
+        set_text(&self.oauth_client_secret, "", cx);
+        set_text(&self.helix_password, "", cx);
     }
 
     fn save(&mut self, cx: &mut Context<SettingsPage>) {
@@ -168,21 +219,43 @@ impl State {
                 "password": password,
             }),
             "gdrive" | "onedrive" | "dropbox" => {
-                let remote =
-                    hydra_cloud_save::provider::remote_for(&self.kind).unwrap_or("helix-gdrive");
-                json!({
-                    "kind": "rclone",
-                    "remote": format!("{remote}:"),
-                    "path": "Helix",
-                    "provider": self.kind,
-                })
+                let mut config = Map::new();
+                config.insert("kind".into(), json!(self.kind));
+                let client_id = text_of(&self.oauth_client_id, cx);
+                if !client_id.trim().is_empty() {
+                    config.insert("client_id".into(), json!(client_id.trim()));
+                }
+                let existing = prefs::get();
+                let same_provider = existing
+                    .get(CONFIG_KEY)
+                    .and_then(|config| config.get("kind"))
+                    .and_then(Value::as_str)
+                    == Some(self.kind.as_str());
+                let entered = text_of(&self.oauth_client_secret, cx);
+                let secret = if entered.trim().is_empty() {
+                    if same_provider {
+                        stored_oauth_secret()
+                    } else {
+                        None
+                    }
+                } else {
+                    Some(hydra_cloud_save::provider::StoredSecret::new(&entered))
+                };
+                if let Some(secret) = secret {
+                    config.insert("client_secret".into(), json!(secret));
+                }
+                if same_provider {
+                    if let Some(token) = existing
+                        .get(CONFIG_KEY)
+                        .and_then(|config| config.get("refresh_token"))
+                        .cloned()
+                    {
+                        config.insert("refresh_token".into(), token);
+                    }
+                }
+                Value::Object(config)
             }
-            "rclone" => json!({
-                "kind": "rclone",
-                "remote": text_of(&self.remote, cx),
-                "path": text_of(&self.path, cx),
-                "provider": "rclone",
-            }),
+            "helix-cloud" => json!({ "kind": "helix-cloud" }),
             _ => json!({
                 "kind": "local",
                 "folder": text_of(&self.folder, cx),
@@ -228,6 +301,7 @@ impl State {
         if self.busy {
             return;
         }
+        self.save(cx);
         let provider = self.kind.clone();
         self.busy = true;
         self.status = Some(tr("settings.cloud_save_connecting"));
@@ -235,13 +309,16 @@ impl State {
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "cloud-connect",
-            move || hydra_cloud_save::provider::connect(&provider),
+            move || {
+                let db = app::db();
+                hydra_cloud_save::provider::connect(&db, &provider)
+            },
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     page.cloud.busy = false;
                     match result {
                         Ok(()) => {
-                            page.cloud.save(cx);
+                            page.cloud.load(cx);
                             page.cloud.status = Some(tr("settings.cloud_save_connected"));
                             page.cloud.status_ok = true;
                         }
@@ -255,6 +332,103 @@ impl State {
                 });
             },
         );
+        cx.notify();
+    }
+
+    fn sign_in(&mut self, cx: &mut Context<SettingsPage>) {
+        if self.busy {
+            return;
+        }
+        let username = text_of(&self.helix_username, cx);
+        let password = text_of(&self.helix_password, cx);
+        self.busy = true;
+        self.status = Some(tr("settings.cloud_save_account_signing_in"));
+        self.status_ok = true;
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "helix-account-sign-in",
+            move || {
+                let db = app::db();
+                hydra_helix_account::sign_in(&db, &username, &password)
+            },
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.cloud.busy = false;
+                    match result {
+                        Ok(session) => {
+                            page.cloud.account = Some(session);
+                            page.cloud.kind = "helix-cloud".to_string();
+                            set_text(&page.cloud.helix_password, "", cx);
+                            page.cloud.save(cx);
+                            page.cloud.status = Some(tr("settings.cloud_save_account_signed_in"));
+                            page.cloud.status_ok = true;
+                        }
+                        Err(error) => {
+                            log::error!("Helix account sign in failed: {error}");
+                            page.cloud.status = Some(account_error(&error));
+                            page.cloud.status_ok = false;
+                        }
+                    }
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn sign_up(&mut self, cx: &mut Context<SettingsPage>) {
+        if self.busy {
+            return;
+        }
+        let username = text_of(&self.helix_username, cx);
+        let password = text_of(&self.helix_password, cx);
+        let email = text_of(&self.helix_email, cx);
+        self.busy = true;
+        self.status = Some(tr("settings.cloud_save_account_creating"));
+        self.status_ok = true;
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "helix-account-sign-up",
+            move || {
+                let db = app::db();
+                let email = email.trim();
+                hydra_helix_account::sign_up(
+                    &db,
+                    &username,
+                    &password,
+                    (!email.is_empty()).then_some(email),
+                )
+            },
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.cloud.busy = false;
+                    match result {
+                        Ok(session) => {
+                            page.cloud.account = Some(session);
+                            page.cloud.kind = "helix-cloud".to_string();
+                            set_text(&page.cloud.helix_password, "", cx);
+                            page.cloud.save(cx);
+                            page.cloud.status = Some(tr("settings.cloud_save_account_created"));
+                            page.cloud.status_ok = true;
+                        }
+                        Err(error) => {
+                            log::error!("Helix account sign up failed: {error}");
+                            page.cloud.status = Some(account_error(&error));
+                            page.cloud.status_ok = false;
+                        }
+                    }
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn sign_out(&mut self, cx: &mut Context<SettingsPage>) {
+        hydra_helix_account::sign_out(&app::db());
+        self.account = None;
+        self.status = Some(tr("settings.cloud_save_account_signed_out"));
+        self.status_ok = true;
         cx.notify();
     }
 
@@ -296,11 +470,49 @@ impl State {
 
         let connectable = matches!(kind.as_str(), "gdrive" | "onedrive" | "dropbox");
         if connectable {
+            let secret_len = text_of(&self.oauth_client_secret, cx).chars().count();
+            let weak = cx.entity().downgrade();
             rows.push(
                 div()
-                    .text_size(px(11.67))
-                    .text_color(hex(theme::MUTED))
-                    .child(tr("settings.cloud_save_connect_hint"))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(11.67))
+                            .text_color(hex(theme::MUTED))
+                            .child(tr("settings.cloud_save_connect_hint")),
+                    )
+                    .child(text_field(
+                        "cloud-save-oauth-client-id",
+                        &self.oauth_client_id,
+                        tr("settings.cloud_save_oauth_client_id"),
+                        FieldTheme::Primary,
+                    ))
+                    .child(password_field(
+                        "cloud-save-oauth-client-secret",
+                        &self.oauth_client_secret,
+                        secret_len,
+                        self.oauth_secret_visible,
+                        if self.has_oauth_secret {
+                            tr("settings.cloud_save_oauth_secret_saved")
+                        } else {
+                            tr("settings.cloud_save_oauth_client_secret")
+                        },
+                        FieldTheme::Primary,
+                        move |_, cx| {
+                            let _ = weak.update(cx, |page, cx| {
+                                page.cloud.oauth_secret_visible = !page.cloud.oauth_secret_visible;
+                                cx.notify();
+                            });
+                        },
+                    ))
+                    .child(
+                        div()
+                            .text_size(px(11.67))
+                            .text_color(hex(theme::MUTED))
+                            .child(tr("settings.cloud_save_oauth_hint")),
+                    )
                     .into_any_element(),
             );
             rows.push(
@@ -383,42 +595,102 @@ impl State {
                         .into_any_element(),
                 );
             }
-            "rclone" => {
-                rows.push(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(8.))
-                        .child(
-                            div()
-                                .text_color(hex(theme::MUTED))
-                                .child(tr("settings.cloud_save_remote")),
-                        )
-                        .child(text_field(
-                            "cloud-save-rclone-remote",
-                            &self.remote,
-                            "gdrive:",
-                            FieldTheme::Primary,
-                        ))
-                        .child(
-                            div()
-                                .text_color(hex(theme::MUTED))
-                                .child(tr("settings.cloud_save_path")),
-                        )
-                        .child(text_field(
-                            "cloud-save-rclone-path",
-                            &self.path,
-                            "Helix",
-                            FieldTheme::Primary,
-                        ))
-                        .child(
-                            div()
-                                .text_size(px(11.67))
-                                .text_color(hex(theme::BODY))
-                                .child(tr("settings.cloud_save_rclone_hint")),
-                        )
-                        .into_any_element(),
-                );
+            "helix-cloud" => {
+                if let Some(account) = &self.account {
+                    rows.push(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .text_color(hex(theme::BODY))
+                                    .child(format!("@{0}", account.username)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.67))
+                                    .text_color(hex(theme::MUTED))
+                                    .child(tr("settings.cloud_save_helix_cloud_hint")),
+                            )
+                            .child(
+                                button("helix-account-sign-out", ButtonTheme::Outline)
+                                    .label(tr("settings.cloud_save_account_sign_out"))
+                                    .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
+                                        page.cloud.sign_out(cx)
+                                    })),
+                            )
+                            .into_any_element(),
+                    );
+                } else {
+                    let password_len = text_of(&self.helix_password, cx).chars().count();
+                    let weak = cx.entity().downgrade();
+                    rows.push(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .text_size(px(11.67))
+                                    .text_color(hex(theme::MUTED))
+                                    .child(tr("settings.cloud_save_account_hint")),
+                            )
+                            .child(text_field(
+                                "helix-account-username",
+                                &self.helix_username,
+                                tr("settings.cloud_save_account_username"),
+                                FieldTheme::Primary,
+                            ))
+                            .child(password_field(
+                                "helix-account-password",
+                                &self.helix_password,
+                                password_len,
+                                self.helix_password_visible,
+                                tr("settings.cloud_save_account_password"),
+                                FieldTheme::Primary,
+                                move |_, cx| {
+                                    let _ = weak.update(cx, |page, cx| {
+                                        page.cloud.helix_password_visible =
+                                            !page.cloud.helix_password_visible;
+                                        cx.notify();
+                                    });
+                                },
+                            ))
+                            .child(text_field(
+                                "helix-account-email",
+                                &self.helix_email,
+                                tr("settings.cloud_save_account_email"),
+                                FieldTheme::Primary,
+                            ))
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap(px(8.))
+                                    .child(
+                                        button("helix-account-sign-in", ButtonTheme::Primary)
+                                            .disabled(self.busy)
+                                            .label(tr("settings.cloud_save_account_sign_in"))
+                                            .on_click(cx.listener(
+                                                |page: &mut SettingsPage, _, _, cx| {
+                                                    page.cloud.sign_in(cx)
+                                                },
+                                            )),
+                                    )
+                                    .child(
+                                        button("helix-account-sign-up", ButtonTheme::Outline)
+                                            .disabled(self.busy)
+                                            .label(tr("settings.cloud_save_account_create"))
+                                            .on_click(cx.listener(
+                                                |page: &mut SettingsPage, _, _, cx| {
+                                                    page.cloud.sign_up(cx)
+                                                },
+                                            )),
+                                    ),
+                            )
+                            .into_any_element(),
+                    );
+                }
             }
             _ => {
                 rows.push(
@@ -469,24 +741,17 @@ impl State {
                     .text_color(if self.status_ok {
                         hex(theme::SUCCESS)
                     } else {
-                        hex(theme::ERROR)
+                        hex(theme::DANGER)
                     })
                     .child(status.clone())
                     .into_any_element(),
             );
         }
-        rows.push(
-            div()
-                .text_size(px(11.67))
-                .text_color(hex(theme::BODY))
-                .child(tr("settings.cloud_save_note"))
-                .into_any_element(),
-        );
 
         div()
             .flex()
             .flex_col()
-            .gap(px(20.))
+            .gap(px(12.))
             .children(rows)
             .into_any_element()
     }

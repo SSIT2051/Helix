@@ -102,6 +102,12 @@ impl From<ApiError> for Error {
     }
 }
 
+impl From<hydra_helix_account::Error> for Error {
+    fn from(error: hydra_helix_account::Error) -> Self {
+        Error::new(error.0)
+    }
+}
+
 impl From<hydra_db::Error> for Error {
     fn from(error: hydra_db::Error) -> Self {
         Error::new(format!("cloud_save_storage_failed: {}", error.0))

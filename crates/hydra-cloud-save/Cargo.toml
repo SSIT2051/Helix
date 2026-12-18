@@ -11,6 +11,7 @@ publish.workspace = true
 hydra-analytics = { path = "../hydra-analytics" }
 hydra-core = { path = "../hydra-core" }
 hydra-db = { path = "../hydra-db" }
+hydra-helix-account = { path = "../hydra-helix-account" }
 hydra-safe-storage = { path = "../hydra-safe-storage" }
 
 # The cloud_save engine's dependencies.
@@ -32,7 +33,6 @@ tokio.workspace = true
 unicode-normalization = "0.1.25"
 uuid = { version = "1.11.0", features = ["v4"] }
 walkdir = "=2.5.0"
-zip = "9"
 
 # Orchestration
 log.workspace = true

@@ -60,6 +60,8 @@ pub const CHAT_NOTIFICATION_CURSOR: &str = "chatNotificationCursor";
 pub const LEADERBOARD_NOTIFICATIONS_SHOWN: &str = "leaderboardNotificationsShown";
 pub const RECOMPILATION_INSTALLS: &str = "recompilationInstalls";
 pub const THEMES: &str = "themes";
+/// The Hydra Library snapshot: sources, reviews are fetched on demand.
+pub const HYDRA_LIBRARY_CACHE: &str = "hydraLibraryCache";
 
 /// The Electron app's `localStorage` (sidebar width, filters, …), imported
 /// once from Chromium's storage and kept here afterwards.

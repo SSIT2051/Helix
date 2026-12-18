@@ -33,9 +33,6 @@ Hydra executable.
   BSD-2-Clause parts. Text: binaries/7-Zip-License-<version>.txt,
   7-Zip-NOTICE.txt and LGPL-2.1.txt (packages: licenses/7-Zip-License.txt,
   7-Zip-NOTICE.txt and LGPL-2.1.txt).
-- rclone 1.76.1 (packages: rclone beside the executable, for Google Drive,
-  OneDrive and Dropbox cloud saves): MIT. Text: packages:
-  licenses/rclone-COPYING.txt; downloaded from rclone at package time.
 - UnRAR, compiled into the executable through hatchzip-core's "rar" feature
   (crates/hydra-archive): the UnRAR license. Text:
   crates/hydra-archive/LICENSE-UNRAR (packages: licenses/LICENSE-UNRAR).
