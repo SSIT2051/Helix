@@ -47,6 +47,9 @@ fn provider_options() -> &'static [SelectOption] {
     OPTIONS.get_or_init(|| {
         vec![
             SelectOption::new("local", tr("settings.cloud_save_local")),
+            SelectOption::new("gdrive", tr("settings.cloud_save_gdrive")),
+            SelectOption::new("onedrive", tr("settings.cloud_save_onedrive")),
+            SelectOption::new("dropbox", tr("settings.cloud_save_dropbox")),
             SelectOption::new("web-dav", tr("settings.cloud_save_webdav")),
             SelectOption::new("rclone", tr("settings.cloud_save_rclone")),
         ]
@@ -125,6 +128,12 @@ impl State {
             .and_then(Value::as_str)
             .unwrap_or("local")
             .to_string();
+        if self.kind == "rclone"
+            && let Some(provider) = config.get("provider").and_then(Value::as_str)
+            && hydra_cloud_save::provider::remote_for(provider).is_some()
+        {
+            self.kind = provider.to_string();
+        }
         let field = |key: &str| {
             config
                 .get(key)
@@ -158,10 +167,21 @@ impl State {
                 "username": text_of(&self.username, cx),
                 "password": password,
             }),
+            "gdrive" | "onedrive" | "dropbox" => {
+                let remote =
+                    hydra_cloud_save::provider::remote_for(&self.kind).unwrap_or("helix-gdrive");
+                json!({
+                    "kind": "rclone",
+                    "remote": format!("{remote}:"),
+                    "path": "Helix",
+                    "provider": self.kind,
+                })
+            }
             "rclone" => json!({
                 "kind": "rclone",
                 "remote": text_of(&self.remote, cx),
                 "path": text_of(&self.path, cx),
+                "provider": "rclone",
             }),
             _ => json!({
                 "kind": "local",
@@ -197,6 +217,40 @@ impl State {
                     } else {
                         tr("settings.cloud_save_test_failed")
                     });
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn connect(&mut self, cx: &mut Context<SettingsPage>) {
+        if self.busy {
+            return;
+        }
+        let provider = self.kind.clone();
+        self.busy = true;
+        self.status = Some(tr("settings.cloud_save_connecting"));
+        self.status_ok = true;
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "cloud-connect",
+            move || hydra_cloud_save::provider::connect(&provider),
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.cloud.busy = false;
+                    match result {
+                        Ok(()) => {
+                            page.cloud.save(cx);
+                            page.cloud.status = Some(tr("settings.cloud_save_connected"));
+                            page.cloud.status_ok = true;
+                        }
+                        Err(error) => {
+                            log::error!("Cloud provider login failed: {error}");
+                            page.cloud.status = Some(tr("settings.cloud_save_connect_failed"));
+                            page.cloud.status_ok = false;
+                        }
+                    }
                     cx.notify();
                 });
             },
@@ -240,7 +294,32 @@ impl State {
                 .into_any_element(),
         ];
 
+        let connectable = matches!(kind.as_str(), "gdrive" | "onedrive" | "dropbox");
+        if connectable {
+            rows.push(
+                div()
+                    .text_size(px(11.67))
+                    .text_color(hex(theme::MUTED))
+                    .child(tr("settings.cloud_save_connect_hint"))
+                    .into_any_element(),
+            );
+            rows.push(
+                button("cloud-save-connect", ButtonTheme::Primary)
+                    .disabled(self.busy)
+                    .label(if self.busy {
+                        tr("settings.cloud_save_connecting")
+                    } else {
+                        tr("settings.cloud_save_connect")
+                    })
+                    .on_click(
+                        cx.listener(|page: &mut SettingsPage, _, _, cx| page.cloud.connect(cx)),
+                    )
+                    .into_any_element(),
+            );
+        }
+
         match kind.as_str() {
+            "gdrive" | "onedrive" | "dropbox" => {}
             "web-dav" => {
                 let password_len = text_of(&self.password, cx).chars().count();
                 let weak = cx.entity().downgrade();

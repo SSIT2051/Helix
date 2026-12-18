@@ -52,7 +52,10 @@ export function AddDownloadSourceModal({
     setIsLoading(true);
 
     try {
-      await bridge.addDownloadSource(values.url);
+      const url = values.url.trim();
+      await bridge.addDownloadSource(
+        /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`
+      );
 
       onClose();
       onAddDownloadSource();

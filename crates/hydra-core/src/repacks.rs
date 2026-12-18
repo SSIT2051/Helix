@@ -126,7 +126,7 @@ pub fn downloaders_for_uri(uri: &str) -> Vec<Downloader> {
 /// Hosters without a dedicated resolver whose pages expose a normal download
 /// link. The generic resolver follows that link.
 pub fn is_generic_hoster(uri: &str) -> bool {
-    const HOSTS: [&str; 8] = [
+    const HOSTS: [&str; 9] = [
         "https://buzzheavier.com/",
         "https://bzzhr.co/",
         "https://www.dropbox.com/",
@@ -135,6 +135,7 @@ pub fn is_generic_hoster(uri: &str) -> bool {
         "https://sendspace.com/",
         "https://www.filefactory.com/",
         "https://uploadhaven.com/",
+        "https://workupload.com/",
     ];
     HOSTS.iter().any(|host| uri.starts_with(host))
 }

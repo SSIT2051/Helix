@@ -9,7 +9,7 @@
   </p>
 
   <p align="center">
-    Helix is a fork of <a href="https://github.com/hydralauncher/hydra">Hydra</a>. It keeps the launcher and removes the cloud paywall: saves go to a folder, WebDAV or an rclone remote that you control.
+    Helix is a fork of <a href="https://github.com/hydralauncher/hydra">Hydra</a>. It keeps the launcher and removes the cloud paywall: saves go to a folder, WebDAV, Google Drive, OneDrive, Dropbox or another remote that you control.
   </p>
 
 ![Helix Launcher Home Page](docs/screenshot.png)
@@ -66,7 +66,7 @@ Helix data lives in `~/.config/helix-native` and its database is `helix-db`, sep
 
 ### Cloud Saves (your storage)
 
-- Save your game progress to a folder, WebDAV or an rclone remote that you control, with automatic sync and conflict resolution
+- Save your game progress to a folder, WebDAV, Google Drive, OneDrive or Dropbox that you control, with automatic sync and conflict resolution
 - Cloud saves for emulator games, memory cards included
 - No subscription, no Helix server and no account required
 - Bring your own Google Drive, Dropbox, OneDrive, S3, Nextcloud, Synology or NAS
@@ -92,11 +92,12 @@ Helix has no cloud subscription. Open **Settings -> Cloud Save** and pick where 
 
 - **Local folder or mounted drive** - a folder on this PC, an external drive or a network share.
 - **WebDAV** - Nextcloud, ownCloud, Synology, a VPS or a NAS. Use an app password, not your main account password.
-- **rclone** - Google Drive, Dropbox, OneDrive, S3, SFTP and [many more](https://rclone.org/). Install rclone, run `rclone config` once, then enter the remote name and an optional folder.
+- **Google Drive, OneDrive, Dropbox** - pick the provider and press **Connect in browser**. Helix opens the provider's sign-in page and stores the token in its own rclone config. Install [rclone](https://rclone.org/) once; Helix uses it for the OAuth flow and the file transfer.
+- **Other cloud** - S3, SFTP and [many more](https://rclone.org/). Run `rclone config` once, then enter the remote name and an optional folder.
 
 The launcher talks to that storage directly. There is no Helix server in the middle, and saves stay in a folder you can back up, move or delete yourself. The **Test connection** button checks the provider before you rely on it.
 
-WebDAV passwords are sealed with the operating system's keyring through `hydra-safe-storage`; they are never written in plain text. rclone keeps its own OAuth tokens in the rclone config file you create with `rclone config`.
+WebDAV passwords are sealed with the operating system's keyring through `hydra-safe-storage`; they are never written in plain text. Google Drive, OneDrive and Dropbox tokens stay in Helix's own rclone config (`~/.config/helix-native/rclone.conf` on Linux), not in a Helix account.
 
 Helix works without an account. A local profile covers the library, downloads and cloud saves. Signing in is optional and only needed for community features such as reviews, friends and leaderboards.
 

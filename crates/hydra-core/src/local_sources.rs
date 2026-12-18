@@ -8,9 +8,10 @@
 //!
 //! This keeps the user in control of which sites are read and removes the
 //! third-party indexer from the path. A page that links straight to supported
-//! downloads is indexed too. Sites that hide links behind detail pages or
-//! JavaScript still need a small adapter that emits this JSON shape; a single
-//! universal scraper would break on every site that changes its markup.
+//! downloads is indexed as-is, and a site root or listing page is crawled so
+//! its detail pages are indexed too. Sites that hide links behind JavaScript
+//! still need a small adapter that emits this JSON shape; a single universal
+//! scraper would break on every site that changes its markup.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Read;
@@ -96,9 +97,9 @@ impl CrawlOptions {
     pub fn for_profile(profile: CrawlProfile) -> Self {
         let profile = profile.resolve();
         let (max_pages, max_depth, delay_ms, concurrency, max_body_bytes) = match profile {
-            CrawlProfile::Low => (200, 3, 400, 1, 2 * 1024 * 1024),
-            CrawlProfile::Balanced => (400, 4, 200, 2, 5 * 1024 * 1024),
-            CrawlProfile::Fast => (800, 5, 80, 4, 10 * 1024 * 1024),
+            CrawlProfile::Low => (400, 4, 400, 1, 2 * 1024 * 1024),
+            CrawlProfile::Balanced => (1_200, 5, 150, 2, 5 * 1024 * 1024),
+            CrawlProfile::Fast => (5_000, 6, 50, 4, 10 * 1024 * 1024),
             CrawlProfile::Auto => unreachable!("Auto is resolved above"),
         };
         Self {
@@ -422,47 +423,110 @@ fn absolute(base: &str, href: &str) -> Option<String> {
 }
 
 fn is_generic_title(title: &str) -> bool {
-    matches!(
-        title.trim().to_ascii_lowercase().as_str(),
-        "" | "download"
-            | "downloads"
-            | "mirror"
-            | "mirrors"
-            | "here"
-            | "link"
-            | "links"
-            | "get"
-            | "click here"
-            | "download now"
-    )
+    let title = title.trim().to_ascii_lowercase();
+    if title.is_empty() {
+        return true;
+    }
+    const LABELS: &[&str] = &[
+        "download",
+        "downloads",
+        "download now",
+        "mirror",
+        "mirrors",
+        "here",
+        "link",
+        "links",
+        "get",
+        "click here",
+        "mega",
+        "pixeldrain",
+        "gofile",
+        "mediafire",
+        "workupload",
+        "datanodes",
+        "vikingfile",
+        "1fichier",
+        "buzzheavier",
+        "sendspace",
+        "filefactory",
+        "uploadhaven",
+        "rootz",
+        "filekeeper",
+        "fuckingfast",
+        "fileknot",
+        "anonzip",
+        "torrent",
+        "magnet",
+        "direct",
+        "server",
+        "cdn",
+    ];
+    LABELS.contains(&title.as_str())
+        || title.starts_with("download ")
+        || title.starts_with("mirror ")
+}
+
+fn first_text(node: &dom_query::Node) -> String {
+    for child in node.children() {
+        let text = child.text().trim().to_string();
+        if !text.is_empty() {
+            return text;
+        }
+    }
+    node.text().trim().to_string()
+}
+
+fn clean_title(title: &str) -> String {
+    let mut title = title.trim();
+    // A leading store/engine tag such as "[Ren'Py]" is not the game name.
+    while let Some(rest) = title.strip_prefix('[')
+        && let Some((_, rest)) = rest.split_once(']')
+    {
+        title = rest.trim();
+    }
+    title
+        .split(" | ")
+        .next()
+        .unwrap_or(title)
+        .split(" — ")
+        .next()
+        .unwrap_or(title)
+        .split(" – ")
+        .next()
+        .unwrap_or(title)
+        .trim()
+        .to_string()
 }
 
 fn title_text(document: &Document) -> String {
-    for selector in ["meta[property='og:title']", "meta[name='twitter:title']"] {
-        if let Some(title) = document.select(selector).attr("content") {
-            let title = title.trim();
-            if !title.is_empty() {
-                return title.to_string();
-            }
+    // The heading is the game title; og:title often appends the store, version
+    // and "free download" text that would stop the title from matching.
+    if let Some(node) = document.select("h1").nodes().first() {
+        let title = clean_title(&first_text(node));
+        if !title.is_empty() {
+            return title;
         }
     }
-    for selector in ["h1", "title"] {
-        if let Some(node) = document.select(selector).nodes().first() {
-            let title = node.text().trim().to_string();
-            if !title.is_empty() {
-                return title
-                    .split(" | ")
-                    .next()
-                    .unwrap_or(&title)
-                    .split(" — ")
-                    .next()
-                    .unwrap_or(&title)
-                    .split(" – ")
-                    .next()
-                    .unwrap_or(&title)
-                    .trim()
-                    .to_string();
-            }
+    for selector in [
+        "title",
+        "meta[property='og:title']",
+        "meta[name='twitter:title']",
+    ] {
+        let title = document
+            .select(selector)
+            .nodes()
+            .first()
+            .map(|node| clean_title(&first_text(node)))
+            .or_else(|| {
+                document
+                    .select(selector)
+                    .attr("content")
+                    .as_deref()
+                    .map(clean_title)
+            })
+            .unwrap_or_default();
+        if !title.is_empty() {
+            return title;
         }
     }
     String::new()
@@ -667,38 +731,34 @@ fn robots_disallows(base: &reqwest::Url) -> Vec<String> {
 }
 
 fn sitemap_urls(base: &reqwest::Url) -> Vec<String> {
+    let mut pending: Vec<String> = ["/sitemap.xml", "/sitemap_index.xml", "/sitemap-index.xml"]
+        .into_iter()
+        .filter_map(|path| base.join(path).ok().map(|url| url.to_string()))
+        .collect();
+    let mut seen = HashSet::new();
     let mut urls = Vec::new();
-    for path in ["/sitemap.xml", "/sitemap_index.xml", "/sitemap-index.xml"] {
-        let Ok(sitemap) = base.join(path) else {
-            continue;
-        };
-        let Ok(body) = get_page(sitemap.as_str(), 8 * 1024 * 1024) else {
-            continue;
-        };
-        for chunk in body.split("<loc>").skip(1) {
-            let loc = chunk.split("</loc>").next().unwrap_or_default().trim();
-            if loc.starts_with("http://") || loc.starts_with("https://") {
-                urls.push(loc.to_string());
-            }
-        }
-        if urls.len() > 1000 {
+    let mut sitemaps = 0;
+    while let Some(sitemap) = pending.pop() {
+        if sitemaps >= 20 || urls.len() >= 50_000 {
             break;
         }
-    }
-    let children: Vec<String> = urls
-        .iter()
-        .filter(|url| url.ends_with(".xml"))
-        .take(3)
-        .cloned()
-        .collect();
-    for child in children {
-        let Ok(body) = get_page(&child, 8 * 1024 * 1024) else {
+        if !seen.insert(sitemap.clone()) {
+            continue;
+        }
+        let Ok(body) = get_page(&sitemap, 8 * 1024 * 1024) else {
             continue;
         };
+        sitemaps += 1;
         for chunk in body.split("<loc>").skip(1) {
             let loc = chunk.split("</loc>").next().unwrap_or_default().trim();
-            if (loc.starts_with("http://") || loc.starts_with("https://")) && !loc.ends_with(".xml")
-            {
+            if !(loc.starts_with("http://") || loc.starts_with("https://")) {
+                continue;
+            }
+            if loc.ends_with(".xml") {
+                if pending.len() < 20 {
+                    pending.push(loc.to_string());
+                }
+            } else if urls.len() < 50_000 {
                 urls.push(loc.to_string());
             }
         }
@@ -1084,9 +1144,17 @@ pub fn add_with(db: &Db, url: &str, options: CrawlOptions) -> Result<String, Str
     {
         return store_feed(db, url, feed, false, options);
     }
-    let crawl = is_root(url) && body.contains('<');
-    let feed = load(url, crawl, Some(&body), options)?;
-    store_feed(db, url, feed, crawl, options)
+    let crawl_site = is_root(url) && body.contains('<');
+    let feed = match load(url, crawl_site, Some(&body), options) {
+        Ok(feed) => feed,
+        Err(error) if body.contains('<') && !crawl_site => {
+            // A listing page has no download links itself; index the site it
+            // belongs to instead of rejecting the URL.
+            crawl(url, Some(&body), options).map_err(|_| error)?
+        }
+        Err(error) => return Err(error),
+    };
+    store_feed(db, url, feed, crawl_site, options)
 }
 
 /// Crawl a site and store its catalogue as one local source.
@@ -1424,6 +1492,21 @@ mod tests {
     }
 
     #[test]
+    fn hoster_labels_use_the_page_title() {
+        let feed = html_feed(
+            r#"<html><head><title>Game One</title></head><body>
+                <h1>Game One</h1>
+                <a href="https://pixeldrain.com/u/abc">PIXELDRAIN</a>
+                <a href="https://gofile.io/d/abc">GOFILE</a>
+            </body></html>"#,
+            "https://example.com/game/one",
+        )
+        .unwrap();
+        assert_eq!(feed.downloads.len(), 2);
+        assert!(feed.downloads.iter().all(|d| d["title"] == "Game One"));
+    }
+
+    #[test]
     fn crawls_a_site_into_one_feed() {
         let base = serve_site(vec![
             (
@@ -1457,6 +1540,39 @@ mod tests {
             .collect();
         assert!(titles.contains(&"Game One"));
         assert!(titles.contains(&"Game Two"));
+    }
+
+    #[test]
+    fn a_listing_page_is_crawled_instead_of_rejected() {
+        let base = serve_site(vec![
+            (
+                "/games/",
+                r#"<html><head><title>Games</title></head><body>
+                    <a href="/game/one">Game One</a>
+                </body></html>"#,
+            ),
+            (
+                "/game/one",
+                r#"<html><head><title>Game One</title></head><body>
+                    <h1>Game One</h1>
+                    <a href="https://pixeldrain.com/u/abc">Download</a>
+                </body></html>"#,
+            ),
+        ]);
+        let dir = std::env::temp_dir().join(format!("helix-source-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Db::open(&dir).unwrap();
+        add_with(
+            &db,
+            &format!("{base}games/"),
+            CrawlOptions::for_profile(CrawlProfile::Fast),
+        )
+        .unwrap();
+        let sources: Vec<Value> = db.values(keys::DOWNLOAD_SOURCES).unwrap();
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0]["downloads"][0]["title"], "Game One");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

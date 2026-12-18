@@ -287,7 +287,10 @@ impl SettingsPage {
         let Some(a) = self.add_source.as_mut().filter(|a| !a.busy) else {
             return;
         };
-        let url = a.field.read(cx).as_str().trim().to_string();
+        let mut url = a.field.read(cx).as_str().trim().to_string();
+        if !url.is_empty() && !url.contains("://") {
+            url = format!("https://{url}");
+        }
         if url.is_empty() {
             a.error = Some(tr("settings.required_field"));
             cx.notify();
@@ -366,6 +369,12 @@ impl SettingsPage {
                 tr("settings.insert_valid_json_url"),
                 FieldTheme::Primary,
             ))
+            .child(
+                div()
+                    .text_size(px(11.67))
+                    .text_color(hex(theme::MUTED))
+                    .child(tr("settings.download_source_url_hint")),
+            )
             .child(
                 div()
                     .flex()

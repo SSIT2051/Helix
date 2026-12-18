@@ -78,6 +78,8 @@ pub enum ProviderConfig {
         remote: String,
         #[serde(default)]
         path: String,
+        #[serde(default)]
+        provider: String,
     },
 }
 
@@ -150,7 +152,7 @@ pub fn from_db(db: &Db) -> Result<Arc<dyn CloudProvider>> {
             }
             Arc::new(WebDavStore::new(url, username, password.reveal()))
         }
-        ProviderConfig::Rclone { remote, path } => {
+        ProviderConfig::Rclone { remote, path, .. } => {
             if remote.trim().is_empty() {
                 return fail("cloud_save_provider_remote_empty");
             }
@@ -418,6 +420,75 @@ impl Store for WebDavStore {
     }
 }
 
+/// The rclone config Helix owns, separate from a user's `~/.config/rclone`.
+/// An existing rclone config is copied once so remotes configured before this
+/// split keep working.
+pub fn rclone_config_path() -> PathBuf {
+    let base = dirs::config_dir().unwrap_or_else(std::env::temp_dir);
+    let path = base.join("helix-native").join("rclone.conf");
+    if !path.exists() {
+        let legacy = base.join("rclone").join("rclone.conf");
+        if legacy.exists() {
+            if let Some(parent) = path.parent() {
+                if std::fs::create_dir_all(parent).is_ok() {
+                    let _ = std::fs::copy(legacy, &path);
+                }
+            }
+        }
+    }
+    path
+}
+
+fn rclone_command() -> Command {
+    let mut command = Command::new("rclone");
+    command.arg("--config").arg(rclone_config_path());
+    command
+}
+
+fn rclone_remote(provider: &str) -> Option<(&'static str, &'static str)> {
+    match provider {
+        "gdrive" => Some(("helix-gdrive", "drive")),
+        "onedrive" => Some(("helix-onedrive", "onedrive")),
+        "dropbox" => Some(("helix-dropbox", "dropbox")),
+        _ => None,
+    }
+}
+
+/// The fixed rclone remote name for a one-click provider.
+pub fn remote_for(provider: &str) -> Option<&'static str> {
+    rclone_remote(provider).map(|(remote, _)| remote)
+}
+
+/// Opens the provider's sign-in page through rclone and stores the token in
+/// Helix's own rclone config. Returns after the browser flow finishes.
+pub fn connect(provider: &str) -> Result<()> {
+    let (remote, kind) =
+        rclone_remote(provider).ok_or_else(|| Error::new("unknown cloud provider"))?;
+    let config = rclone_config_path();
+    if let Some(parent) = config.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| Error::new(format!("create {}: {e}", parent.display())))?;
+    }
+    let existing = rclone_command()
+        .args(["config", "show", remote])
+        .output()
+        .map(|output| output.status.success() && !output.stdout.is_empty())
+        .unwrap_or(false);
+    let mut command = rclone_command();
+    if existing {
+        command.args(["config", "reconnect", &format!("{remote}:")]);
+    } else {
+        command.args(["config", "create", remote, kind, "config_is_local=true"]);
+    }
+    let status = command
+        .status()
+        .map_err(|e| Error::new(format!("rclone is not available: {e}")))?;
+    if !status.success() {
+        return fail("cloud_save_connect_failed");
+    }
+    Ok(())
+}
+
 struct RcloneStore {
     remote: String,
     path: String,
@@ -449,7 +520,7 @@ impl RcloneStore {
     }
 
     fn run(&self, args: &[&str]) -> Result<std::process::Output> {
-        let output = Command::new("rclone")
+        let output = rclone_command()
             .args(args)
             .output()
             .map_err(|e| Error::new(format!("rclone is not available: {e}")))?;
@@ -463,7 +534,7 @@ impl RcloneStore {
 
 impl Store for RcloneStore {
     fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
-        let output = Command::new("rclone")
+        let output = rclone_command()
             .arg("cat")
             .arg(self.key_path(key))
             .output()
@@ -506,7 +577,7 @@ impl Store for RcloneStore {
     }
 
     fn delete(&self, key: &str) -> Result<()> {
-        let _ = Command::new("rclone")
+        let _ = rclone_command()
             .arg("deletefile")
             .arg(self.key_path(key))
             .output();
@@ -811,6 +882,34 @@ mod tests {
             std::env::temp_dir().join(format!("helix-provider-{label}-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn one_click_providers_use_fixed_remotes() {
+        assert_eq!(remote_for("gdrive"), Some("helix-gdrive"));
+        assert_eq!(remote_for("onedrive"), Some("helix-onedrive"));
+        assert_eq!(remote_for("dropbox"), Some("helix-dropbox"));
+        assert_eq!(remote_for("rclone"), None);
+    }
+
+    #[test]
+    fn rclone_config_keeps_the_one_click_provider() {
+        let config: ProviderConfig = serde_json::from_value(serde_json::json!({
+            "kind": "rclone",
+            "remote": "helix-gdrive:",
+            "path": "Helix",
+            "provider": "gdrive",
+        }))
+        .unwrap();
+        match config {
+            ProviderConfig::Rclone {
+                remote, provider, ..
+            } => {
+                assert_eq!(remote, "helix-gdrive:");
+                assert_eq!(provider, "gdrive");
+            }
+            _ => panic!("expected rclone"),
+        }
     }
 
     #[test]
