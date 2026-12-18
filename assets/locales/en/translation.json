@@ -1551,7 +1551,7 @@
     "cloud_save_saved": "Cloud save provider saved.",
     "cloud_save_test_ok": "Connection works.",
     "cloud_save_test_failed": "Connection failed. Check the details and try again.",
-    "cloud_save_rclone_hint": "For another S3, WebDAV or cloud provider, install rclone, run `rclone config`, then enter the remote name (for example gdrive:).",
+    "cloud_save_rclone_hint": "For another S3, WebDAV or cloud provider, run `rclone config` once, then enter the remote name (for example gdrive:).",
     "cloud_save_note": "Google Drive, OneDrive and Dropbox open their sign-in page in your browser. WebDAV covers Nextcloud, Synology and most VPS/NAS setups. Saves stay in your storage and are never uploaded to Helix.",
     "validate_download_source": "Validate",
     "remove_download_source": "Remove",
@@ -2292,8 +2292,8 @@
     "cloud_save_connect": "Connect in browser",
     "cloud_save_connecting": "Waiting for the browser login...",
     "cloud_save_connected": "Connected. Press Save to use this account.",
-    "cloud_save_connect_failed": "Could not connect. Install rclone, then try again.",
-    "cloud_save_connect_hint": "This opens your provider sign-in page in the browser. The token stays in Helix’s own rclone config, not in a Helix account."
+    "cloud_save_connect_failed": "Could not connect. Check your network, then try again.",
+    "cloud_save_connect_hint": "This opens your provider sign-in page in the browser. Helix downloads rclone automatically if it is missing. The token stays in Helix’s own config, not in a Helix account."
   },
   "notifications": {
     "download_complete": "Download complete",

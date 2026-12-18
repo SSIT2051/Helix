@@ -32,6 +32,7 @@ tokio.workspace = true
 unicode-normalization = "0.1.25"
 uuid = { version = "1.11.0", features = ["v4"] }
 walkdir = "=2.5.0"
+zip = "9"
 
 # Orchestration
 log.workspace = true

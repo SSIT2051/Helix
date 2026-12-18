@@ -163,12 +163,25 @@ if (-not $crt) { throw "no Visual C++ runtime in $vs\VC\Redist\MSVC\$redistVersi
 foreach ($dll in "msvcp140", "vcruntime140", "vcruntime140_1") { Copy-Item (Join-Path $crt.FullName "$dll.dll") $app }
 "Visual C++ runtime {0} from {1}" -f $redistVersion, $crt.FullName
 Copy-Item (Join-Path $repo "binaries\7z.exe"), (Join-Path $repo "binaries\7z.dll") $app
+# rclone (MIT), for Google Drive, OneDrive and Dropbox cloud saves. The app
+# finds it beside the executable, so users do not install it themselves.
+$rcloneVersion = "1.76.1"
+$rcloneSha256 = "dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8"
+$rcloneZip = Join-Path $env:TEMP "rclone-v$rcloneVersion-windows-amd64.zip"
+Invoke-WebRequest -UseBasicParsing -Uri "https://downloads.rclone.org/v$rcloneVersion/rclone-v$rcloneVersion-windows-amd64.zip" -OutFile $rcloneZip
+$rcloneActual = (Get-FileHash -Algorithm SHA256 $rcloneZip).Hash.ToLowerInvariant()
+if ($rcloneActual -ne $rcloneSha256) { throw "rclone download checksum mismatch: $rcloneActual" }
+$rcloneExtract = Join-Path $env:TEMP "rclone-v$rcloneVersion-windows-amd64"
+if (Test-Path $rcloneExtract) { Remove-Item -Recurse -Force $rcloneExtract }
+Expand-Archive -Path $rcloneZip -DestinationPath $rcloneExtract -Force
+Copy-Item (Join-Path $rcloneExtract "rclone-v$rcloneVersion-windows-amd64\rclone.exe") $app
 # Hydra's license and notice (Apache 2.0, sections 4(a) and 4(d))
 Copy-Item (Join-Path $repo "LICENSE"), (Join-Path $repo "NOTICE") $app
 # The third-party license texts, in licenses\ beside the executable (NOTICE
 # lists them). Legendary's are in legendary\ below.
 $licenses = Join-Path $app "licenses"
 New-Item -ItemType Directory -Force $licenses | Out-Null
+Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/rclone/rclone/v$rcloneVersion/COPYING" -OutFile (Join-Path $licenses "rclone-COPYING.txt")
 # 7-Zip (7z.exe and 7z.dll are 26.06), and the LGPL text its license points to
 Copy-Item (Join-Path $repo "binaries\7-Zip-License-26.06.txt") (Join-Path $licenses "7-Zip-License.txt")
 Copy-Item (Join-Path $repo "binaries\7-Zip-NOTICE.txt"), (Join-Path $repo "binaries\LGPL-2.1.txt") $licenses

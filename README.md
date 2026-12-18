@@ -92,7 +92,7 @@ Helix has no cloud subscription. Open **Settings -> Cloud Save** and pick where 
 
 - **Local folder or mounted drive** - a folder on this PC, an external drive or a network share.
 - **WebDAV** - Nextcloud, ownCloud, Synology, a VPS or a NAS. Use an app password, not your main account password.
-- **Google Drive, OneDrive, Dropbox** - pick the provider and press **Connect in browser**. Helix opens the provider's sign-in page and stores the token in its own rclone config. Install [rclone](https://rclone.org/) once; Helix uses it for the OAuth flow and the file transfer.
+- **Google Drive, OneDrive, Dropbox** - pick the provider and press **Connect in browser**. Helix opens the provider's sign-in page and stores the token in its own rclone config. The packaged builds include [rclone](https://rclone.org/); source builds download the pinned official build automatically, so there is nothing to install by hand.
 - **Other cloud** - S3, SFTP and [many more](https://rclone.org/). Run `rclone config` once, then enter the remote name and an optional folder.
 
 The launcher talks to that storage directly. There is no Helix server in the middle, and saves stay in a folder you can back up, move or delete yourself. The **Test connection** button checks the provider before you rely on it.

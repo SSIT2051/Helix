@@ -10,14 +10,17 @@
 //! mod_dav directly.
 
 use std::collections::{HashMap, HashSet};
+use std::io::{Cursor, Read};
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
+use std::time::Duration;
 
 use chrono::{SecondsFormat, Utc};
 use hydra_db::{keys, Db};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::error::{fail, Error, Result};
 use crate::model::{
@@ -439,8 +442,207 @@ pub fn rclone_config_path() -> PathBuf {
     path
 }
 
+const RCLONE_VERSION: &str = "1.76.1";
+
+struct RcloneDownload {
+    url: String,
+    sha256: &'static str,
+}
+
+fn rclone_target(os: &str, arch: &str) -> Option<(&'static str, &'static str)> {
+    match (os, arch) {
+        ("linux", "x86_64") => Some((
+            "linux-amd64",
+            "76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31",
+        )),
+        ("linux", "aarch64") => Some((
+            "linux-arm64",
+            "3eef4b7ed3f71f9d8c37ab63939caafb35f61441819bb91c53b4ce5c1181c698",
+        )),
+        ("macos", "x86_64") => Some((
+            "osx-amd64",
+            "e87e6578a46f1f4fc6c47f06cc998b738c6ef4499ead8409f1a85fef63386213",
+        )),
+        ("macos", "aarch64") => Some((
+            "osx-arm64",
+            "f8a11796fca19cf93e8f2ea9975c63ce976b48975af3f3ccf734441479eac292",
+        )),
+        ("windows", "x86_64") => Some((
+            "windows-amd64",
+            "dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8",
+        )),
+        _ => None,
+    }
+}
+
+fn rclone_download() -> Option<RcloneDownload> {
+    let (target, sha256) = rclone_target(std::env::consts::OS, std::env::consts::ARCH)?;
+    Some(RcloneDownload {
+        url: format!(
+            "https://downloads.rclone.org/v{RCLONE_VERSION}/rclone-v{RCLONE_VERSION}-{target}.zip"
+        ),
+        sha256,
+    })
+}
+
+fn rclone_file_name() -> &'static str {
+    if cfg!(windows) {
+        "rclone.exe"
+    } else {
+        "rclone"
+    }
+}
+
+fn rclone_bin_dir() -> PathBuf {
+    rclone_config_path()
+        .parent()
+        .map(|parent| parent.join("bin"))
+        .unwrap_or_else(|| std::env::temp_dir().join("helix-rclone"))
+}
+
+fn bundled_rclone_path() -> PathBuf {
+    rclone_bin_dir().join(rclone_file_name())
+}
+
+fn rclone_binary() -> PathBuf {
+    if let Some(path) = std::env::var_os("HELIX_RCLONE") {
+        if !path.is_empty() {
+            return PathBuf::from(path);
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let candidate = dir.join(rclone_file_name());
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    let bundled = bundled_rclone_path();
+    if bundled.is_file() {
+        return bundled;
+    }
+    PathBuf::from("rclone")
+}
+
+fn rclone_works(path: &Path) -> bool {
+    Command::new(path)
+        .arg("version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+/// Returns once an rclone binary is available. A package may carry one beside
+/// the executable; otherwise the pinned official build is downloaded into the
+/// Helix config directory, so users never install rclone themselves.
+fn ensure_rclone() -> Result<()> {
+    if rclone_works(&rclone_binary()) {
+        return Ok(());
+    }
+    if std::env::var_os("HELIX_RCLONE").is_some() {
+        return Err(Error::new(
+            "HELIX_RCLONE does not point to a working rclone",
+        ));
+    }
+    log::info!("rclone not found; downloading rclone {RCLONE_VERSION}");
+    install_rclone()?;
+    if rclone_works(&rclone_binary()) {
+        Ok(())
+    } else {
+        Err(Error::new("rclone could not be started after installation"))
+    }
+}
+
+fn install_rclone() -> Result<()> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let download = rclone_download().ok_or_else(|| {
+        Error::new(format!(
+            "no rclone build for {}/{}",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ))
+    })?;
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(180))
+        .build()
+        .map_err(|e| Error::new(format!("rclone download setup failed: {e}")))?;
+    let bytes = client
+        .get(&download.url)
+        .send()
+        .and_then(reqwest::blocking::Response::error_for_status)
+        .map_err(|e| Error::new(format!("rclone download failed: {e}")))?
+        .bytes()
+        .map_err(|e| Error::new(format!("rclone download failed: {e}")))?;
+    let digest: String = Sha256::digest(&bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    if !digest.eq_ignore_ascii_case(download.sha256) {
+        return Err(Error::new("rclone download checksum mismatch"));
+    }
+
+    let dir = rclone_bin_dir();
+    install_rclone_archive(&bytes, &dir)?;
+    save_rclone_license(&client, &dir);
+    Ok(())
+}
+
+fn install_rclone_archive(bytes: &[u8], dir: &Path) -> Result<()> {
+    std::fs::create_dir_all(dir)
+        .map_err(|e| Error::new(format!("create {}: {e}", dir.display())))?;
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
+        .map_err(|e| Error::new(format!("open rclone archive: {e}")))?;
+    for index in 0..archive.len() {
+        let mut entry = archive
+            .by_index(index)
+            .map_err(|e| Error::new(format!("read rclone archive: {e}")))?;
+        let entry_name = entry
+            .name()
+            .map_err(|e| Error::new(format!("read rclone archive: {e}")))?;
+        if entry_name.rsplit('/').next() != Some(rclone_file_name()) {
+            continue;
+        }
+        let mut binary = Vec::new();
+        entry
+            .read_to_end(&mut binary)
+            .map_err(|e| Error::new(format!("read rclone binary: {e}")))?;
+        let target = dir.join(rclone_file_name());
+        let temp = dir.join(format!(".{}.tmp", rclone_file_name()));
+        std::fs::write(&temp, &binary)
+            .map_err(|e| Error::new(format!("write {}: {e}", temp.display())))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o755))
+                .map_err(|e| Error::new(format!("chmod {}: {e}", temp.display())))?;
+        }
+        if target.exists() {
+            let _ = std::fs::remove_file(&target);
+        }
+        std::fs::rename(&temp, &target)
+            .map_err(|e| Error::new(format!("install {}: {e}", target.display())))?;
+        return Ok(());
+    }
+    Err(Error::new(
+        "rclone archive did not contain the rclone binary",
+    ))
+}
+
+fn save_rclone_license(client: &reqwest::blocking::Client, dir: &Path) {
+    let url = format!("https://raw.githubusercontent.com/rclone/rclone/v{RCLONE_VERSION}/COPYING");
+    if let Ok(response) = client.get(url).send() {
+        if let Ok(text) = response.text() {
+            let _ = std::fs::write(dir.join("rclone-COPYING.txt"), text);
+        }
+    }
+}
+
 fn rclone_command() -> Command {
-    let mut command = Command::new("rclone");
+    let mut command = Command::new(rclone_binary());
     command.arg("--config").arg(rclone_config_path());
     command
 }
@@ -464,6 +666,7 @@ pub fn remote_for(provider: &str) -> Option<&'static str> {
 pub fn connect(provider: &str) -> Result<()> {
     let (remote, kind) =
         rclone_remote(provider).ok_or_else(|| Error::new("unknown cloud provider"))?;
+    ensure_rclone()?;
     let config = rclone_config_path();
     if let Some(parent) = config.parent() {
         std::fs::create_dir_all(parent)
@@ -876,6 +1079,7 @@ mod tests {
     use super::*;
     use crate::context::PathContext;
     use crate::snapshot::{LocalBindings, LocalSnapshot, SourceFile};
+    use std::io::Write;
 
     fn temp_dir(label: &str) -> PathBuf {
         let dir =
@@ -890,6 +1094,57 @@ mod tests {
         assert_eq!(remote_for("onedrive"), Some("helix-onedrive"));
         assert_eq!(remote_for("dropbox"), Some("helix-dropbox"));
         assert_eq!(remote_for("rclone"), None);
+    }
+
+    #[test]
+    fn rclone_downloads_are_pinned_per_platform() {
+        let (target, sha) = rclone_target("linux", "x86_64").unwrap();
+        assert_eq!(target, "linux-amd64");
+        assert_eq!(sha.len(), 64);
+        assert_eq!(
+            rclone_target("windows", "x86_64").unwrap().0,
+            "windows-amd64"
+        );
+        assert_eq!(rclone_target("macos", "aarch64").unwrap().0, "osx-arm64");
+        assert!(rclone_target("plan9", "x86_64").is_none());
+    }
+
+    #[test]
+    fn rclone_archive_installs_the_binary() {
+        let dir = temp_dir("rclone-archive");
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default();
+        writer
+            .start_file(
+                format!("rclone-v1.76.1-linux-amd64/{}", rclone_file_name()),
+                options,
+            )
+            .unwrap();
+        writer.write_all(b"fake rclone").unwrap();
+        let bytes = writer.finish().unwrap().into_inner();
+
+        install_rclone_archive(&bytes, &dir).unwrap();
+        let installed = dir.join(rclone_file_name());
+        assert_eq!(std::fs::read(&installed).unwrap(), b"fake rclone");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_ne!(
+                std::fs::metadata(&installed).unwrap().permissions().mode() & 0o111,
+                0
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[ignore = "downloads the pinned rclone build"]
+    fn rclone_download_installs_a_working_binary() {
+        let dir = temp_dir("rclone-download");
+        std::env::set_var("XDG_CONFIG_HOME", &dir);
+        install_rclone().unwrap();
+        assert!(rclone_works(&rclone_binary()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
