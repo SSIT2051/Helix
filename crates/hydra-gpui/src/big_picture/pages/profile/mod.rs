@@ -171,16 +171,12 @@ const EXTERNAL_PRIMARY_ACTION_ID: &str = "profile-hero-external-primary";
 const EXTERNAL_SECONDARY_ACTION_ID: &str = "profile-hero-external-secondary";
 const EXTERNAL_TERTIARY_ACTION_ID: &str = "profile-hero-external-tertiary";
 
-/// The gift button's action (the checkout at `/gift` for the recipient);
-/// every other one is a friend action.
-const GIFT_ACTION: &str = "GIFT";
-
 /// One of another user's hero buttons.
 struct ExternalAction {
     label: gpui::SharedString,
     variant: Variant,
     icon: &'static str,
-    /// `GIFT_ACTION` or the friend action its press sends.
+    /// The friend action its press sends.
     action: &'static str,
 }
 
@@ -193,18 +189,6 @@ fn external_actions(profile: &Value) -> Vec<ExternalAction> {
         action,
     };
     let mut actions = Vec::new();
-    if profile
-        .get("canReceiveCloudGift")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
-    {
-        actions.push(entry(
-            "Gift Hydra Cloud",
-            Variant::Secondary,
-            "gift",
-            GIFT_ACTION,
-        ));
-    }
     let block = || entry("Block User", Variant::Danger, "prohibit", "BLOCK");
     let relation = profile.get("relation").filter(|r| !r.is_null());
     let Some(relation) = relation else {
@@ -261,12 +245,6 @@ fn press_external_action(action: &'static str, cx: &mut gpui::App) {
         };
         let user_id = text(profile, "id").unwrap_or_default().to_string();
         if user_id.is_empty() || page.is_own(&data.target) {
-            return;
-        }
-        if action == GIFT_ACTION {
-            crate::services::checkout::open_checkout(
-                crate::services::checkout::CheckoutOptions::gift_for(&user_id),
-            );
             return;
         }
         if page.performing_action {

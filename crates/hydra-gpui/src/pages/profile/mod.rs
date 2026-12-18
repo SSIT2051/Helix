@@ -1005,18 +1005,6 @@ impl ProfilePage {
         );
     }
 
-    /// The gift button: sign in first, else the checkout's /gift page.
-    fn gift(&mut self, cx: &mut Context<Self>) {
-        if !app::session(cx).read(cx).signed_in {
-            crate::services::auth::sign_in(cx);
-            return;
-        }
-        let Some(profile) = &self.profile else { return };
-        crate::services::checkout::open_checkout(
-            crate::services::checkout::CheckoutOptions::gift_for(&text(profile, "id")),
-        );
-    }
-
     // ---- tabs -------------------------------------------------------------
 
     fn render_tabs(

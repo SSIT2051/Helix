@@ -1,51 +1,10 @@
-//! The checkout (POST /auth/payment, then the checkout in the browser) and
-//! opening URLs with the OS. The Hydra Cloud modal is hydra_cloud.rs.
+//! Opening URLs with the OS. Helix is free, so checkout is suppressed.
 
-use hydra_core::api::Options;
 pub use hydra_core::checkout::CheckoutOptions;
-use hydra_db::keys;
-use serde_json::{Value, json};
 
-use crate::app;
-
-/// POST /auth/payment, then the checkout in the browser.
-pub fn open_checkout(options: CheckoutOptions) {
-    let (db, api) = (app::db(), app::api());
-    let refresh_token = db.get::<Value>(keys::AUTH).and_then(|a| {
-        a.get("refreshToken")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-    });
-    let Some(refresh_token) = refresh_token.filter(|t| !t.is_empty()) else {
-        return;
-    };
-    let usage_data = super::analytics::enabled(&super::prefs::get());
-    std::thread::spawn(move || {
-        let token = api
-            .post(
-                "/auth/payment",
-                &json!({ "refreshToken": refresh_token }),
-                Options::default(),
-            )
-            .ok()
-            .and_then(|v| {
-                v.get("accessToken")
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-            });
-        let Some(token) = token else {
-            log::error!("openCheckout: no payment token");
-            return;
-        };
-        let base = hydra_core::config::checkout_url();
-        match hydra_core::checkout::checkout_url(&base, &options, &token, usage_data) {
-            Some(url) => {
-                open_external(url.as_str());
-                hydra_analytics::track(hydra_analytics::Event::CheckoutOpen);
-            }
-            None => log::error!("openCheckout: bad checkout URL {base:?}"),
-        }
-    });
+/// Helix has no paid tier and no checkout.
+pub fn open_checkout(_options: CheckoutOptions) {
+    log::info!("[Helix] checkout suppressed");
 }
 
 /// Opens `url` with the OS and waits: Err when nothing could open it (no

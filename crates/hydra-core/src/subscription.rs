@@ -1,7 +1,7 @@
-//! The stored user's Hydra Cloud subscription, for the features that need it
-//! (emulation saves, souvenirs).
+//! Hydra Cloud subscription state. Helix has no paid tier, so the checks stay
+//! for compatibility and every user passes them.
 
-use hydra_db::{Db, keys};
+use hydra_db::Db;
 use serde_json::Value;
 
 fn now_ms() -> i64 {
@@ -20,11 +20,7 @@ pub fn is_active(user: &Value) -> bool {
         .is_some_and(|expires| expires > now_ms())
 }
 
-/// The stored user's subscription is active (`expiresAt` in the future): the
-/// cached `userDetails` in localStorage, else the `user` LevelDB key.
-pub fn has_active_subscription(db: &Db) -> bool {
-    db.get_in::<String>(keys::LOCAL_STORAGE, "userDetails")
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .or_else(|| db.get::<Value>(keys::USER))
-        .is_some_and(|user| is_active(&user))
+/// Cloud features are free in Helix, so every user has them.
+pub fn has_active_subscription(_db: &Db) -> bool {
+    true
 }

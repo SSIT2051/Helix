@@ -210,11 +210,6 @@ impl ProfilePage {
             .as_ref()
             .map(|p| text(p, "id"))
             .unwrap_or_default();
-        let can_gift = !me
-            && self
-                .profile
-                .as_ref()
-                .is_some_and(|p| flag(p, "canReceiveCloudGift"));
         let viewer_subscriber = true;
         let has_banner_url = self.profile.as_ref().is_some_and(|p| {
             p.get("backgroundImageUrl")
@@ -588,9 +583,6 @@ impl ProfilePage {
                 linear_color_stop(black(0.25), 1.),
             )
         };
-        // .profile-hero__gift-action comes first in the content box (before
-        // the avatar) but paints over the banner: Tab reaches it here
-        let gift_place = gpui::TabAnchor::default();
         let (panel_slot, actions_slot) = if has_banner {
             (
                 crate::custom_theme::slot::PROFILE_HERO_PANEL,
@@ -605,7 +597,6 @@ impl ProfilePage {
         // section.profile-hero__content-box (its banner image above the
         // theme's background)
         div()
-            .tab_anchor(&gift_place)
             .relative()
             .h(px(208. + 72.))
             .w_full()
@@ -653,23 +644,6 @@ impl ProfilePage {
                     .child(avatar_box)
                     .child(identity),
             )
-            .when(can_gift, |d| {
-                d.child(
-                    div().absolute().top(px(16.)).right(px(24.)).child(
-                        profile_button(
-                            "profile-gift",
-                            Kind::Cloud,
-                            Some("gift-16"),
-                            tr("user_profile.gift_cloud"),
-                            !busy,
-                        )
-                        .tab_before(&gift_place)
-                        .when(!busy, |b| {
-                            b.on_click(cx.listener(|page, _, _, cx| page.gift(cx)))
-                        }),
-                    ),
-                )
-            })
             .when(me, |d| {
                 let label = if !viewer_subscriber {
                     tr("user_profile.upload_banner")
