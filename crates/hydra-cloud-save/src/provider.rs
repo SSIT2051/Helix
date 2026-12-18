@@ -661,6 +661,14 @@ pub fn remote_for(provider: &str) -> Option<&'static str> {
     rclone_remote(provider).map(|(remote, _)| remote)
 }
 
+/// `rclone config show` exits successfully for a missing remote and prints a
+/// comment instead of a `type` line, so the output decides whether it exists.
+fn rclone_config_has_remote(stdout: &[u8]) -> bool {
+    String::from_utf8_lossy(stdout)
+        .lines()
+        .any(|line| line.trim_start().starts_with("type ="))
+}
+
 /// Opens the provider's sign-in page through rclone and stores the token in
 /// Helix's own rclone config. Returns after the browser flow finishes.
 pub fn connect(provider: &str) -> Result<()> {
@@ -675,7 +683,7 @@ pub fn connect(provider: &str) -> Result<()> {
     let existing = rclone_command()
         .args(["config", "show", remote])
         .output()
-        .map(|output| output.status.success() && !output.stdout.is_empty())
+        .map(|output| output.status.success() && rclone_config_has_remote(&output.stdout))
         .unwrap_or(false);
     let mut command = rclone_command();
     if existing {
@@ -683,10 +691,12 @@ pub fn connect(provider: &str) -> Result<()> {
     } else {
         command.args(["config", "create", remote, kind, "config_is_local=true"]);
     }
-    let status = command
-        .status()
+    let output = command
+        .output()
         .map_err(|e| Error::new(format!("rclone is not available: {e}")))?;
-    if !status.success() {
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        log::error!("rclone connect failed: {}", stderr.trim());
         return fail("cloud_save_connect_failed");
     }
     Ok(())
@@ -1094,6 +1104,14 @@ mod tests {
         assert_eq!(remote_for("onedrive"), Some("helix-onedrive"));
         assert_eq!(remote_for("dropbox"), Some("helix-dropbox"));
         assert_eq!(remote_for("rclone"), None);
+    }
+
+    #[test]
+    fn rclone_config_show_tells_a_missing_remote_from_a_real_one() {
+        assert!(!rclone_config_has_remote(
+            b"[helix-gdrive]\n# couldn't find type of fs for \"helix-gdrive\"\n"
+        ));
+        assert!(rclone_config_has_remote(b"[helix-gdrive]\ntype = drive\n"));
     }
 
     #[test]
