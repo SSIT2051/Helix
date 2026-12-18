@@ -63,6 +63,8 @@ install_binary() {
 # 1. A GitHub release asset.
 say "checking GitHub releases for $REPO"
 if curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" -o "$TMP/release.json" 2>/dev/null; then
+    tag="$(grep -o '"tag_name": *"[^"]*"' "$TMP/release.json" | head -1 | cut -d'"' -f4 || true)"
+    [ -n "$tag" ] && say "latest release: $tag"
     urls="$(grep -o '"browser_download_url": *"[^"]*"' "$TMP/release.json" | cut -d'"' -f4 || true)"
     asset=""
     if [ "$os" = linux ]; then
@@ -132,5 +134,9 @@ if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
 fi
 
-say "Helix is installed. Run: $BIN_DIR/helix"
+if [ -n "${tag:-}" ]; then
+    say "Helix $tag is installed. Run: $BIN_DIR/helix"
+else
+    say "Helix is installed. Run: $BIN_DIR/helix"
+fi
 say "Data stays in ~/.config/helix-native; Hydra's data is untouched."
