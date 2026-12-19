@@ -78,33 +78,61 @@ install_from_source() {
 installed=0
 tag=""
 release_checked=0
+latest_download="https://github.com/$REPO/releases/latest/download"
+
+# The unauthenticated API is rate-limited by IP. A logged-in gh client gets
+# the same JSON through its token, and the stable asset names below need no
+# API at all.
+fetch_release_json() {
+    curl -fsSL -H 'Accept: application/vnd.github+json' \
+        "https://api.github.com/repos/$REPO/releases/latest" -o "$TMP/release.json" 2>/dev/null && return 0
+    if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+        gh api "repos/$REPO/releases/latest" > "$TMP/release.json" 2>/dev/null && return 0
+    fi
+    return 1
+}
 
 # 1. A GitHub release asset.
 say "checking GitHub releases for $REPO"
-if curl -fsSL -H 'Accept: application/vnd.github+json' \
-    "https://api.github.com/repos/$REPO/releases/latest" -o "$TMP/release.json" 2>/dev/null; then
+asset=""
+if fetch_release_json; then
     release_checked=1
     tag="$(grep -o '"tag_name": *"[^"]*"' "$TMP/release.json" | head -1 | cut -d'"' -f4 || true)"
     [ -n "$tag" ] && say "latest release: $tag"
     urls="$(grep -o '"browser_download_url": *"[^"]*"' "$TMP/release.json" | cut -d'"' -f4 || true)"
-    asset=""
     if [ "$os" = linux ]; then
         asset="$(printf '%s\n' "$urls" | grep -E '\.AppImage$' | head -1 || true)"
         [ -n "$asset" ] || asset="$(printf '%s\n' "$urls" | grep -E '\.deb$' | head -1 || true)"
     fi
-    if [ -n "$asset" ]; then
-        say "downloading $(basename "$asset")"
-        curl -fsSL "$asset" -o "$TMP/package"
-        case "$asset" in
-            *.AppImage) install_appimage "$TMP/package" ;;
-            *.deb) install_deb "$TMP/package" ;;
-        esac
-        installed=1
-    else
+    if [ -z "$asset" ]; then
         say "no Linux package in the latest release"
     fi
 else
-    say "could not read GitHub releases (the API may be rate-limited)"
+    say "could not read the GitHub API; trying the latest release download URL"
+fi
+
+# The API-free path: releases/latest/download/<stable-name> redirects to the
+# newest release asset and is not subject to the API rate limit.
+if [ "$os" = linux ]; then
+    for candidate in "$asset" \
+        "$latest_download/Helix-x86_64.AppImage" \
+        "$latest_download/Helix-amd64.deb"; do
+        [ -n "$candidate" ] || continue
+        rm -f "$TMP/package"
+        if curl -fsSL "$candidate" -o "$TMP/package" 2>/dev/null; then
+            asset="$candidate"
+            break
+        fi
+    done
+fi
+
+if [ -f "$TMP/package" ] && [ -n "$asset" ]; then
+    say "downloading $(basename "$asset")"
+    case "$asset" in
+        *.AppImage) install_appimage "$TMP/package" ;;
+        *.deb) install_deb "$TMP/package" ;;
+    esac
+    installed=1
 fi
 
 # 2. The newest successful CI build artifact. Artifacts need an authenticated
