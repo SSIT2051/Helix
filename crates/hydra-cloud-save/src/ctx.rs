@@ -67,24 +67,12 @@ impl Ctx {
         self.api.is_logged_in()
     }
 
-    /// Whether the subscription's `expiresAt` is in the future. Kept for the
-    /// account screens; cloud saves no longer depend on it.
-    pub fn has_active_subscription(&self) -> bool {
-        let expires = self
-            .user()
-            .and_then(|u| u.pointer("/subscription/expiresAt").cloned())
-            .and_then(|v| v.as_str().map(str::to_string));
-        expires
-            .and_then(|e| crate::contract::parse_date_ms(&e))
-            .is_some_and(|ms| ms > chrono::Utc::now().timestamp_millis())
-    }
-
     /// Cloud saves need a storage provider, not a paid account.
     pub fn provider(&self) -> Result<Arc<dyn crate::provider::CloudProvider>> {
         crate::provider::from_db(&self.db)
     }
 
-    pub fn assert_subscription(&self) -> Result<()> {
+    pub fn assert_configured(&self) -> Result<()> {
         self.provider().map(|_| ())
     }
 

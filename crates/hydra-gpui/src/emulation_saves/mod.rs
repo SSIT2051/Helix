@@ -109,9 +109,9 @@ pub fn mock() -> bool {
     std::env::var("HYDRA_DEV_EMULATION_SAVES").is_ok_and(|v| v == "fixture")
 }
 
-/// The user has an active Hydra Cloud subscription.
-/// Emulator cloud saves use the same user-owned provider as game saves.
-pub fn subscribed(_cx: &App) -> bool {
+/// Emulator cloud saves use the same user-owned provider as game saves, so
+/// this only checks that a provider is configured, never an account plan.
+pub fn ready(_cx: &App) -> bool {
     mock()
         || hydra_cloud_save::ctx::try_ctx()
             .is_some_and(|ctx| hydra_cloud_save::provider::configured(&ctx.db))
@@ -397,7 +397,7 @@ pub fn game_shown(platform: &str, object_id: &str, cx: &mut App) {
 
 /// Load the game's cloud saves and the platform's local saves.
 pub fn game_load(cx: &mut App) {
-    if !subscribed(cx) {
+    if !ready(cx) {
         with(|s| {
             s.game.cloud.clear();
             s.game.records.clear();
@@ -531,7 +531,7 @@ pub fn cloud_platforms(system: &str) -> Vec<&str> {
 
 /// The cloud saves section's load.
 pub fn detail_load_cloud(cx: &mut App) {
-    if !subscribed(cx) {
+    if !ready(cx) {
         with(|s| s.detail.cloud.clear());
         render();
         return;

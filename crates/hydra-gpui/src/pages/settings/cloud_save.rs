@@ -2,8 +2,8 @@
 //!
 //! The save engine talks to the provider directly, so no Hydra account or
 //! subscription is involved. Local folders, WebDAV (Nextcloud, Synology,
-//! VPS/NAS), native Google Drive/OneDrive/Dropbox OAuth and Helix Cloud
-//! (Supabase, private per-user folder) are supported.
+//! VPS/NAS) and native Google Drive/OneDrive/Dropbox OAuth are supported.
+//! The Helix account is only for community features, never for save storage.
 
 use std::sync::OnceLock;
 
@@ -37,11 +37,6 @@ pub struct State {
     oauth_client_secret: Entity<EditableTextState>,
     oauth_secret_visible: bool,
     has_oauth_secret: bool,
-    helix_username: Entity<EditableTextState>,
-    helix_password: Entity<EditableTextState>,
-    helix_password_visible: bool,
-    helix_email: Entity<EditableTextState>,
-    account: Option<hydra_helix_account::Session>,
     busy: bool,
     status: Option<SharedString>,
     status_ok: bool,
@@ -57,7 +52,6 @@ fn provider_options() -> &'static [SelectOption] {
             SelectOption::new("onedrive", tr("settings.cloud_save_onedrive")),
             SelectOption::new("dropbox", tr("settings.cloud_save_dropbox")),
             SelectOption::new("web-dav", tr("settings.cloud_save_webdav")),
-            SelectOption::new("helix-cloud", tr("settings.cloud_save_helix_cloud")),
         ]
     })
 }
@@ -101,17 +95,6 @@ fn text_of(state: &Entity<EditableTextState>, cx: &Context<SettingsPage>) -> Str
     state.read(cx).as_str().to_string()
 }
 
-fn account_error(error: &hydra_helix_account::Error) -> SharedString {
-    match error.0.as_str() {
-        "helix_username_taken" => tr("settings.cloud_save_account_taken"),
-        "helix_invalid_credentials" => tr("settings.cloud_save_account_invalid"),
-        "helix_username_invalid" => tr("settings.cloud_save_account_username_invalid"),
-        "helix_password_short" => tr("settings.cloud_save_account_password_short"),
-        "helix_account_required" => tr("settings.cloud_save_account_required"),
-        _ => tr("settings.cloud_save_account_failed"),
-    }
-}
-
 impl State {
     pub fn new(cx: &mut Context<SettingsPage>) -> Self {
         let folder = text_state(cx);
@@ -120,17 +103,10 @@ impl State {
         let password = text_state(cx);
         let oauth_client_id = text_state(cx);
         let oauth_client_secret = text_state(cx);
-        let helix_username = text_state(cx);
-        let helix_password = text_state(cx);
-        let helix_email = text_state(cx);
         let password_sub = cx
             .subscribe(&password, |_: &mut SettingsPage, _, _: &TextChanged, cx| {
                 cx.notify()
             });
-        let helix_password_sub = cx.subscribe(
-            &helix_password,
-            |_: &mut SettingsPage, _, _: &TextChanged, cx| cx.notify(),
-        );
         let mut state = Self {
             kind: "local".to_string(),
             provider: Select::default(),
@@ -144,22 +120,16 @@ impl State {
             oauth_client_secret,
             oauth_secret_visible: false,
             has_oauth_secret: false,
-            helix_username,
-            helix_password,
-            helix_password_visible: false,
-            helix_email,
-            account: None,
             busy: false,
             status: None,
             status_ok: true,
-            _subs: vec![password_sub, helix_password_sub],
+            _subs: vec![password_sub],
         };
         state.load(cx);
         state
     }
 
     fn load(&mut self, cx: &mut Context<SettingsPage>) {
-        self.account = hydra_helix_account::current(&app::db());
         let Some(config) = prefs::get().get(CONFIG_KEY).cloned() else {
             return;
         };
@@ -168,6 +138,9 @@ impl State {
             .and_then(Value::as_str)
             .unwrap_or("local")
             .to_string();
+        if self.kind == "helix-cloud" {
+            self.kind = "local".to_string();
+        }
         if self.kind == "rclone" {
             self.kind = config
                 .get("provider")
@@ -201,7 +174,6 @@ impl State {
         // Never show the stored secret; an empty field keeps it on save.
         set_text(&self.password, "", cx);
         set_text(&self.oauth_client_secret, "", cx);
-        set_text(&self.helix_password, "", cx);
     }
 
     fn save(&mut self, cx: &mut Context<SettingsPage>) {
@@ -255,7 +227,6 @@ impl State {
                 }
                 Value::Object(config)
             }
-            "helix-cloud" => json!({ "kind": "helix-cloud" }),
             _ => json!({
                 "kind": "local",
                 "folder": text_of(&self.folder, cx),
@@ -332,103 +303,6 @@ impl State {
                 });
             },
         );
-        cx.notify();
-    }
-
-    fn sign_in(&mut self, cx: &mut Context<SettingsPage>) {
-        if self.busy {
-            return;
-        }
-        let username = text_of(&self.helix_username, cx);
-        let password = text_of(&self.helix_password, cx);
-        self.busy = true;
-        self.status = Some(tr("settings.cloud_save_account_signing_in"));
-        self.status_ok = true;
-        let weak = cx.entity().downgrade();
-        ui_thread::spawn(
-            "helix-account-sign-in",
-            move || {
-                let db = app::db();
-                hydra_helix_account::sign_in(&db, &username, &password)
-            },
-            move |result, cx| {
-                let _ = weak.update(cx, |page, cx| {
-                    page.cloud.busy = false;
-                    match result {
-                        Ok(session) => {
-                            page.cloud.account = Some(session);
-                            page.cloud.kind = "helix-cloud".to_string();
-                            set_text(&page.cloud.helix_password, "", cx);
-                            page.cloud.save(cx);
-                            page.cloud.status = Some(tr("settings.cloud_save_account_signed_in"));
-                            page.cloud.status_ok = true;
-                        }
-                        Err(error) => {
-                            log::error!("Helix account sign in failed: {error}");
-                            page.cloud.status = Some(account_error(&error));
-                            page.cloud.status_ok = false;
-                        }
-                    }
-                    cx.notify();
-                });
-            },
-        );
-        cx.notify();
-    }
-
-    fn sign_up(&mut self, cx: &mut Context<SettingsPage>) {
-        if self.busy {
-            return;
-        }
-        let username = text_of(&self.helix_username, cx);
-        let password = text_of(&self.helix_password, cx);
-        let email = text_of(&self.helix_email, cx);
-        self.busy = true;
-        self.status = Some(tr("settings.cloud_save_account_creating"));
-        self.status_ok = true;
-        let weak = cx.entity().downgrade();
-        ui_thread::spawn(
-            "helix-account-sign-up",
-            move || {
-                let db = app::db();
-                let email = email.trim();
-                hydra_helix_account::sign_up(
-                    &db,
-                    &username,
-                    &password,
-                    (!email.is_empty()).then_some(email),
-                )
-            },
-            move |result, cx| {
-                let _ = weak.update(cx, |page, cx| {
-                    page.cloud.busy = false;
-                    match result {
-                        Ok(session) => {
-                            page.cloud.account = Some(session);
-                            page.cloud.kind = "helix-cloud".to_string();
-                            set_text(&page.cloud.helix_password, "", cx);
-                            page.cloud.save(cx);
-                            page.cloud.status = Some(tr("settings.cloud_save_account_created"));
-                            page.cloud.status_ok = true;
-                        }
-                        Err(error) => {
-                            log::error!("Helix account sign up failed: {error}");
-                            page.cloud.status = Some(account_error(&error));
-                            page.cloud.status_ok = false;
-                        }
-                    }
-                    cx.notify();
-                });
-            },
-        );
-        cx.notify();
-    }
-
-    fn sign_out(&mut self, cx: &mut Context<SettingsPage>) {
-        hydra_helix_account::sign_out(&app::db());
-        self.account = None;
-        self.status = Some(tr("settings.cloud_save_account_signed_out"));
-        self.status_ok = true;
         cx.notify();
     }
 
@@ -594,103 +468,6 @@ impl State {
                         ))
                         .into_any_element(),
                 );
-            }
-            "helix-cloud" => {
-                if let Some(account) = &self.account {
-                    rows.push(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .text_color(hex(theme::BODY))
-                                    .child(format!("@{0}", account.username)),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(11.67))
-                                    .text_color(hex(theme::MUTED))
-                                    .child(tr("settings.cloud_save_helix_cloud_hint")),
-                            )
-                            .child(
-                                button("helix-account-sign-out", ButtonTheme::Outline)
-                                    .label(tr("settings.cloud_save_account_sign_out"))
-                                    .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
-                                        page.cloud.sign_out(cx)
-                                    })),
-                            )
-                            .into_any_element(),
-                    );
-                } else {
-                    let password_len = text_of(&self.helix_password, cx).chars().count();
-                    let weak = cx.entity().downgrade();
-                    rows.push(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .text_size(px(11.67))
-                                    .text_color(hex(theme::MUTED))
-                                    .child(tr("settings.cloud_save_account_hint")),
-                            )
-                            .child(text_field(
-                                "helix-account-username",
-                                &self.helix_username,
-                                tr("settings.cloud_save_account_username"),
-                                FieldTheme::Primary,
-                            ))
-                            .child(password_field(
-                                "helix-account-password",
-                                &self.helix_password,
-                                password_len,
-                                self.helix_password_visible,
-                                tr("settings.cloud_save_account_password"),
-                                FieldTheme::Primary,
-                                move |_, cx| {
-                                    let _ = weak.update(cx, |page, cx| {
-                                        page.cloud.helix_password_visible =
-                                            !page.cloud.helix_password_visible;
-                                        cx.notify();
-                                    });
-                                },
-                            ))
-                            .child(text_field(
-                                "helix-account-email",
-                                &self.helix_email,
-                                tr("settings.cloud_save_account_email"),
-                                FieldTheme::Primary,
-                            ))
-                            .child(
-                                div()
-                                    .flex()
-                                    .gap(px(8.))
-                                    .child(
-                                        button("helix-account-sign-in", ButtonTheme::Primary)
-                                            .disabled(self.busy)
-                                            .label(tr("settings.cloud_save_account_sign_in"))
-                                            .on_click(cx.listener(
-                                                |page: &mut SettingsPage, _, _, cx| {
-                                                    page.cloud.sign_in(cx)
-                                                },
-                                            )),
-                                    )
-                                    .child(
-                                        button("helix-account-sign-up", ButtonTheme::Outline)
-                                            .disabled(self.busy)
-                                            .label(tr("settings.cloud_save_account_create"))
-                                            .on_click(cx.listener(
-                                                |page: &mut SettingsPage, _, _, cx| {
-                                                    page.cloud.sign_up(cx)
-                                                },
-                                            )),
-                                    ),
-                            )
-                            .into_any_element(),
-                    );
-                }
             }
             _ => {
                 rows.push(

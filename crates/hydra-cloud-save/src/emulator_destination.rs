@@ -373,7 +373,7 @@ fn assert_idle(ctx: &Ctx, game: &GameId) -> Result<()> {
 
 /// The checks before the folder picker opens.
 pub fn assert_can_select(ctx: &Ctx, game: &GameId, kind: &str) -> Result<()> {
-    ctx.assert_subscription()?;
+    ctx.assert_configured()?;
     if kind != SAVE && kind != STATE {
         return fail("cloud_save_emulator_destination_invalid");
     }
@@ -414,7 +414,7 @@ pub fn select(ctx: &Ctx, game: &GameId, raw_path: &str, kind: &str, selected: &P
 }
 
 pub fn remove_for_game(ctx: &Ctx, game: &GameId, raw_path: &str, kind: &str) -> Result<()> {
-    ctx.assert_subscription()?;
+    ctx.assert_configured()?;
     if kind != SAVE && kind != STATE {
         return fail("cloud_save_emulator_destination_invalid");
     }

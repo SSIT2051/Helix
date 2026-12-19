@@ -1,17 +1,21 @@
-//! Native OAuth 2.0 authorization-code flow with PKCE for the cloud save
-//! providers. No external helper binary is involved: Helix opens the
-//! provider's own consent page, receives the code on a loopback redirect and
-//! exchanges it for a refresh token.
+//! OAuth 2.0 authorization-code flow with PKCE for the cloud save providers.
+//! The `oauth2` crate builds the consent URL and token requests; Helix only
+//! runs the loopback listener and opens the provider's own consent page.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use serde::Deserialize;
-use sha2::{Digest, Sha256};
+use oauth2::basic::{BasicClient, BasicTokenResponse};
+use oauth2::{
+    AuthUrl, AuthorizationCode, ClientId, ClientSecret, CsrfToken, EndpointNotSet, EndpointSet,
+    PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, RefreshToken, Scope, TokenResponse, TokenUrl,
+};
 
 use crate::error::{fail, Error, Result};
+
+type OAuthClient =
+    BasicClient<EndpointSet, EndpointNotSet, EndpointNotSet, EndpointNotSet, EndpointSet>;
 
 /// The provider-specific OAuth endpoints and scopes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,17 +106,13 @@ pub struct Credentials {
     pub client_secret: Option<String>,
 }
 
-/// The token endpoint's response.
-#[derive(Clone, Debug, Deserialize)]
+/// The token endpoint's response, normalized for the rest of the save engine.
+#[derive(Clone, Debug)]
 pub struct TokenSet {
     pub access_token: String,
-    #[serde(default)]
     pub refresh_token: Option<String>,
-    #[serde(default)]
     pub expires_in: Option<i64>,
-    #[serde(default)]
     pub token_type: Option<String>,
-    #[serde(default)]
     pub scope: Option<String>,
 }
 
@@ -122,22 +122,96 @@ impl TokenSet {
     }
 }
 
+fn oauth_client(provider: OAuthProvider, credentials: &Credentials) -> Result<OAuthClient> {
+    let client = BasicClient::new(ClientId::new(credentials.client_id.clone()))
+        .set_auth_uri(
+            AuthUrl::new(provider.authorize_url().to_string())
+                .map_err(|error| Error::new(format!("cloud_save_oauth_url: {error}")))?,
+        )
+        .set_token_uri(
+            TokenUrl::new(provider.token_url().to_string())
+                .map_err(|error| Error::new(format!("cloud_save_oauth_url: {error}")))?,
+        )
+        .set_redirect_uri(
+            RedirectUrl::new(provider.redirect_uri().to_string())
+                .map_err(|error| Error::new(format!("cloud_save_oauth_url: {error}")))?,
+        );
+    Ok(
+        match credentials
+            .client_secret
+            .as_deref()
+            .filter(|secret| !secret.is_empty())
+        {
+            Some(secret) => client.set_client_secret(ClientSecret::new(secret.to_string())),
+            None => client,
+        },
+    )
+}
+
+fn http_client() -> Result<oauth2::reqwest::blocking::Client> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    oauth2::reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(30))
+        // Following redirects would open the token exchange up to SSRF.
+        .redirect(oauth2::reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| Error::new(format!("cloud_save_oauth_client: {error}")))
+}
+
+fn authorization_url(
+    provider: OAuthProvider,
+    credentials: &Credentials,
+    state: CsrfToken,
+    challenge: PkceCodeChallenge,
+) -> Result<reqwest::Url> {
+    let client = oauth_client(provider, credentials)?;
+    let mut request = client.authorize_url(|| state).set_pkce_challenge(challenge);
+    for scope in provider.scope().split_whitespace() {
+        request = request.add_scope(Scope::new(scope.to_string()));
+    }
+    for (key, value) in provider.extra_auth_params() {
+        request = request.add_extra_param(*key, *value);
+    }
+    Ok(request.url().0)
+}
+
+fn token_set(token: &BasicTokenResponse) -> Result<TokenSet> {
+    let access_token = token.access_token().secret().to_string();
+    if access_token.is_empty() {
+        return fail("cloud_save_oauth_token_empty");
+    }
+    Ok(TokenSet {
+        access_token,
+        refresh_token: token
+            .refresh_token()
+            .map(|token| token.secret().to_string()),
+        expires_in: token.expires_in().map(|duration| duration.as_secs() as i64),
+        token_type: Some(token.token_type().as_ref().to_string()),
+        scope: token.scopes().map(|scopes| {
+            scopes
+                .iter()
+                .map(|scope| scope.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        }),
+    })
+}
+
 /// Opens the provider's consent page and waits for the loopback callback.
 pub fn authorize(provider: OAuthProvider, credentials: &Credentials) -> Result<TokenSet> {
-    let verifier = code_verifier();
-    let challenge = code_challenge(&verifier);
-    let state = uuid::Uuid::new_v4().simple().to_string();
+    let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
+    let state = CsrfToken::new_random();
     let listener = TcpListener::bind(("127.0.0.1", provider.port())).map_err(|error| {
         Error::new(format!(
             "cloud_save_oauth_port: cannot listen on {}: {error}",
             provider.redirect_uri()
         ))
     })?;
-    let url = authorization_url(provider, credentials, &state, &challenge)?;
+    let url = authorization_url(provider, credentials, state.clone(), challenge)?;
     log::info!("Opening {} sign-in page", provider.kind());
     open_browser(url.as_str());
-    let code = wait_for_code(&listener, &state, Duration::from_secs(300))?;
-    exchange_code(provider, credentials, &code, &verifier)
+    let code = wait_for_code(&listener, state.secret(), Duration::from_secs(300))?;
+    exchange_code(provider, credentials, code, verifier)
 }
 
 pub fn refresh(
@@ -145,114 +219,33 @@ pub fn refresh(
     credentials: &Credentials,
     refresh_token: &str,
 ) -> Result<TokenSet> {
-    let mut form = vec![
-        ("client_id", credentials.client_id.as_str()),
-        ("refresh_token", refresh_token),
-        ("grant_type", "refresh_token"),
-    ];
-    if let Some(secret) = credentials.client_secret.as_deref() {
-        form.push(("client_secret", secret));
-    }
+    let client = oauth_client(provider, credentials)?;
+    let http = http_client()?;
+    let refresh_token = RefreshToken::new(refresh_token.to_string());
+    let mut request = client.exchange_refresh_token(&refresh_token);
     if let Some(scope) = provider.token_scope() {
-        form.push(("scope", scope));
+        request = request.add_scope(Scope::new(scope.to_string()));
     }
-    token_request(provider, &form)
+    let token = request
+        .request(&http)
+        .map_err(|error| Error::new(format!("cloud_save_oauth_rejected: {error}")))?;
+    token_set(&token)
 }
 
 fn exchange_code(
     provider: OAuthProvider,
     credentials: &Credentials,
-    code: &str,
-    verifier: &str,
+    code: String,
+    verifier: PkceCodeVerifier,
 ) -> Result<TokenSet> {
-    let mut form = vec![
-        ("client_id", credentials.client_id.as_str()),
-        ("code", code),
-        ("code_verifier", verifier),
-        ("grant_type", "authorization_code"),
-        ("redirect_uri", provider.redirect_uri()),
-    ];
-    if let Some(secret) = credentials.client_secret.as_deref() {
-        form.push(("client_secret", secret));
-    }
-    if let Some(scope) = provider.token_scope() {
-        form.push(("scope", scope));
-    }
-    token_request(provider, &form)
-}
-
-fn token_request(provider: OAuthProvider, form: &[(&str, &str)]) -> Result<TokenSet> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .build()
-        .map_err(|error| Error::new(format!("cloud_save_oauth_client: {error}")))?;
-    let body = form
-        .iter()
-        .map(|(key, value)| format!("{}={}", form_encode(key), form_encode(value)))
-        .collect::<Vec<_>>()
-        .join("&");
-    let response = client
-        .post(provider.token_url())
-        .header(
-            reqwest::header::CONTENT_TYPE,
-            "application/x-www-form-urlencoded",
-        )
-        .body(body)
-        .send()
-        .map_err(|error| Error::new(format!("cloud_save_oauth_request: {error}")))?;
-    let status = response.status();
-    let body = response
-        .text()
-        .map_err(|error| Error::new(format!("cloud_save_oauth_response: {error}")))?;
-    if !status.is_success() {
-        return Err(Error::new(format!(
-            "cloud_save_oauth_rejected: {status}: {}",
-            body.chars().take(300).collect::<String>()
-        )));
-    }
-    let token: TokenSet = serde_json::from_str(&body)
-        .map_err(|error| Error::new(format!("cloud_save_oauth_token: {error}")))?;
-    if token.access_token.is_empty() {
-        return fail("cloud_save_oauth_token_empty");
-    }
-    Ok(token)
-}
-
-fn authorization_url(
-    provider: OAuthProvider,
-    credentials: &Credentials,
-    state: &str,
-    challenge: &str,
-) -> Result<reqwest::Url> {
-    let mut url = reqwest::Url::parse(provider.authorize_url())
-        .map_err(|error| Error::new(format!("cloud_save_oauth_url: {error}")))?;
-    {
-        let mut query = url.query_pairs_mut();
-        query.append_pair("client_id", &credentials.client_id);
-        query.append_pair("redirect_uri", provider.redirect_uri());
-        query.append_pair("response_type", "code");
-        query.append_pair("scope", provider.scope());
-        query.append_pair("state", state);
-        query.append_pair("code_challenge", challenge);
-        query.append_pair("code_challenge_method", "S256");
-        for (key, value) in provider.extra_auth_params() {
-            query.append_pair(key, value);
-        }
-    }
-    Ok(url)
-}
-
-fn code_verifier() -> String {
-    let mut bytes = [0u8; 64];
-    for chunk in bytes.chunks_mut(16) {
-        chunk.copy_from_slice(uuid::Uuid::new_v4().as_bytes());
-    }
-    URL_SAFE_NO_PAD.encode(bytes)
-}
-
-fn code_challenge(verifier: &str) -> String {
-    URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
+    let client = oauth_client(provider, credentials)?;
+    let http = http_client()?;
+    let token = client
+        .exchange_code(AuthorizationCode::new(code))
+        .set_pkce_verifier(verifier)
+        .request(&http)
+        .map_err(|error| Error::new(format!("cloud_save_oauth_rejected: {error}")))?;
+    token_set(&token)
 }
 
 fn wait_for_code(
@@ -345,20 +338,6 @@ fn parse_query(query: &str) -> std::collections::HashMap<String, String> {
     params
 }
 
-fn form_encode(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'*' => {
-                out.push(byte as char)
-            }
-            b' ' => out.push('+'),
-            other => out.push_str(&format!("%{other:02X}")),
-        }
-    }
-    out
-}
-
 fn percent_decode(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -405,9 +384,10 @@ mod tests {
 
     #[test]
     fn pkce_matches_the_rfc_vector() {
-        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        let verifier =
+            PkceCodeVerifier::new("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk".to_string());
         assert_eq!(
-            code_challenge(verifier),
+            PkceCodeChallenge::from_code_verifier_sha256(&verifier).as_str(),
             "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
         );
     }
@@ -418,11 +398,13 @@ mod tests {
             client_id: "client".into(),
             client_secret: None,
         };
+        let (challenge, _verifier) = PkceCodeChallenge::new_random_sha256();
+        let expected_challenge = challenge.as_str().to_string();
         let url = authorization_url(
             OAuthProvider::GoogleDrive,
             &credentials,
-            "state",
-            "challenge",
+            CsrfToken::new("state".to_string()),
+            challenge,
         )
         .unwrap();
         let query: std::collections::HashMap<_, _> = url.query_pairs().into_owned().collect();
@@ -430,7 +412,7 @@ mod tests {
         assert_eq!(query.get("state").map(String::as_str), Some("state"));
         assert_eq!(
             query.get("code_challenge").map(String::as_str),
-            Some("challenge")
+            Some(expected_challenge.as_str())
         );
         assert_eq!(
             query.get("code_challenge_method").map(String::as_str),

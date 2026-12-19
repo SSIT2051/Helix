@@ -32,7 +32,7 @@ fn assert_can_change(ctx: &Ctx, game: &GameId) -> Result<()> {
 
 /// The checks before the folder picker opens.
 pub fn assert_can_select_custom_path(ctx: &Ctx, game: &GameId, kind: &str) -> Result<()> {
-    ctx.assert_subscription()?;
+    ctx.assert_configured()?;
     if kind != "dir" && kind != "file" {
         return fail("cloud_save_custom_path_invalid_kind");
     }
@@ -294,14 +294,14 @@ pub fn assert_custom_path_can_change(ctx: &Ctx, game: &GameId) -> Result<()> {
     Ok(())
 }
 
-/// Checks the subscription, and that the location can change (before and
+/// Checks the provider, and that the location can change (before and
 /// after the game context is read).
 pub fn create_rebind_approval(
     ctx: &Ctx,
     game: &GameId,
     raw_path: &str,
 ) -> Result<crate::model::CustomPathApproval> {
-    ctx.assert_subscription()?;
+    ctx.assert_configured()?;
     assert_custom_path_can_change(ctx, game)?;
     approval::create_rebind(ctx, game, raw_path, &|| {
         assert_custom_path_can_change(ctx, game)
@@ -311,7 +311,7 @@ pub fn create_rebind_approval(
 /// The same checks, again right before the binding is written; returns the
 /// rebound raw path.
 pub fn confirm_rebind_approval(ctx: &Ctx, approval_id: &str, game: &GameId) -> Result<String> {
-    ctx.assert_subscription()?;
+    ctx.assert_configured()?;
     assert_custom_path_can_change(ctx, game)?;
     approval::confirm_rebind(ctx, approval_id, game, &|| {
         assert_custom_path_can_change(ctx, game)
@@ -358,7 +358,7 @@ pub fn delete_game_cloud_save_data(ctx: &Ctx, game: &GameId) -> Result<()> {
         Ok(())
     };
     assert_not_running()?;
-    ctx.assert_subscription()?;
+    ctx.assert_configured()?;
     sync::run_deletion(game, "delete-game-cloud-save-data", || {
         let mut phase = sync::pending_deletion_phase(ctx, game)?;
         if phase.is_none() {

@@ -672,7 +672,7 @@ pub fn render_section(
         &[]
     };
     let groups = groups(saves);
-    let subscribed = crate::services::library_sync::has_active_subscription();
+    let saves_ready = hydra_cloud_save::provider::configured(&crate::app::db());
     let first_group = groups
         .first()
         .map(|g| collapse_id(g.card))
@@ -762,7 +762,7 @@ pub fn render_section(
                         &groups,
                         index,
                         group,
-                        subscribed,
+                        saves_ready,
                         width,
                         targets.down,
                         window,
@@ -799,7 +799,7 @@ fn render_group(
     groups: &[CardGroup],
     index: usize,
     group: &CardGroup,
-    subscribed: bool,
+    saves_ready: bool,
     width: f32,
     down_target: &str,
     window: &mut Window,
@@ -850,7 +850,7 @@ fn render_group(
         })
         .navigation_overrides(overrides(
             FocusOverrideTarget::Block,
-            item(if subscribed { &backup_id } else { &remove_id }),
+            item(if saves_ready { &backup_id } else { &remove_id }),
             up(collapse_id, PICK_ID),
             Some(down(collapse_id)),
         ))
@@ -909,8 +909,8 @@ fn render_group(
                 }),
         );
 
-    // Back up all (with a subscription)
-    let backup_button = subscribed.then(|| {
+    // Back up all (with a configured cloud-save provider)
+    let backup_button = saves_ready.then(|| {
         let visible = nav::is_focus_visible(&backup_id);
         let lit = visible || (pointer && !backing_up && fx::hovered(&backup_id));
         let label = if backing_up {
@@ -978,7 +978,7 @@ fn render_group(
         .icon_asset("trash-16", 16.)
         .ring_color(theme::primary())
         .navigation_overrides(overrides(
-            item(if subscribed { &backup_id } else { &collapse }),
+            item(if saves_ready { &backup_id } else { &collapse }),
             FocusOverrideTarget::Block,
             up(remove_card_id, DETECT_ID),
             Some(down(remove_card_id)),
@@ -1055,7 +1055,7 @@ fn render_group(
                             i.checked_sub(1).and_then(|p| group.records.get(p).copied()),
                             group.records.get(i + 1).copied(),
                             &collapse,
-                            subscribed,
+                            saves_ready,
                             column_width,
                             window,
                         )
@@ -1090,7 +1090,7 @@ fn render_card(
     previous: Option<&SaveRecord>,
     next: Option<&SaveRecord>,
     collapse: &str,
-    subscribed: bool,
+    saves_ready: bool,
     width: f32,
     window: &mut Window,
 ) -> AnyElement {
@@ -1184,7 +1184,7 @@ fn render_card(
                         }),
                     ContextMenuItem::new("backup", backup_label)
                         .icon_asset("upload", 16.)
-                        .disabled(!subscribed || backing)
+                        .disabled(!saves_ready || backing)
                         .on_select({
                             let system = system.to_string();
                             let save = save.clone();

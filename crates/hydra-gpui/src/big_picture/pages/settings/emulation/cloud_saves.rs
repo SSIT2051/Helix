@@ -1,7 +1,7 @@
-//! The emulation detail's cloud saves section: a subscriber's cloud saves
+//! The emulation detail's cloud saves section: the configured provider.s cloud saves
 //! for the system (listed per platform; GameCube and Wii for Dolphin), the
 //! console's back with the connector to each card, the cards and their
-//! menu (Restore, Rename, Delete). Nothing is drawn without a subscription
+//! menu (Restore, Rename, Delete). Nothing is drawn without a configured provider
 //! or saves.
 //!
 //! Data through the main window's services (`emulation_saves::list_cloud`,
@@ -46,8 +46,8 @@ fn menu_id(save: &CloudSave) -> String {
 pub struct State {
     system: Option<String>,
     generation: u64,
-    /// An active subscription when the saves were (re)loaded.
-    subscribed: bool,
+    /// A configured provider when the saves were (re)loaded.
+    ready: bool,
     saves: Vec<CloudSave>,
     refreshing: bool,
     /// The open menu: the save's id and where it opens.
@@ -76,21 +76,21 @@ fn mount(system: String, cx: &mut App) {
     load(system, cx);
 }
 
-/// Loads the saves: nothing without a subscription, else every platform's
+/// Loads the saves: nothing without a configured provider, else every platform's
 /// list.
 fn load(system: String, cx: &mut App) {
-    let subscribed = crate::emulation_saves::subscribed(cx);
+    let ready = crate::emulation_saves::ready(cx);
     let mut generation = 0;
     with(cx, |s| {
-        s.subscribed = subscribed;
+        s.ready = ready;
         generation = s.generation;
-        if subscribed {
+        if ready {
             s.refreshing = true;
         } else {
             s.saves.clear();
         }
     });
-    if !subscribed {
+    if !ready {
         return;
     }
     let handles = crate::emulation_saves::handles();
@@ -209,7 +209,7 @@ pub fn render_section(
         window.on_next_frame(move |_, cx| mount(system, cx));
         return None;
     }
-    if !s.subscribed || s.saves.is_empty() {
+    if !s.ready || s.saves.is_empty() {
         return None;
     }
     let first_menu = menu_id(&s.saves[0]);

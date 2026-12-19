@@ -125,33 +125,9 @@ impl HeroModal {
         }
     }
 
-    /// Opens the modal; without Hydra Cloud (signed out, or no
-    /// subscription) the error toast instead.
-    pub(in crate::big_picture) fn open(&mut self, cx: &mut Context<BigPicture>) {
-        let signed_in = crate::app::user_details().is_some_and(|u| u.is_object());
-        let subscribed = crate::services::library_sync::has_active_subscription();
-        if !(signed_in && subscribed) {
-            let (title, message) = if signed_in {
-                (
-                    "cloud_save_v2_subscription_required_title",
-                    "cloud_save_v2_subscription_required_description",
-                )
-            } else {
-                (
-                    "cloud_save_v2_sign_in_required_title",
-                    "cloud_save_v2_sign_in_required_description",
-                )
-            };
-            crate::big_picture::components::toast::show_error(
-                t(title).to_string(),
-                hydra_bp_data::toast::ToastOptions {
-                    message: Some(t(message).to_string()),
-                    ..Default::default()
-                },
-                cx,
-            );
-            return;
-        }
+    /// Opens the modal. Cloud saves use the configured provider, so neither a
+    /// Helix account nor a subscription is checked here.
+    pub(in crate::big_picture) fn open(&mut self, _cx: &mut Context<BigPicture>) {
         // not opened from a launch conflict
         crate::cloud_save::ui::set_launch_conflict_warning(false);
         self.motion.set_visible(true, std::time::Instant::now());

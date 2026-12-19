@@ -1280,7 +1280,7 @@ pub fn sync_game(
     supplied: Option<GameContext>,
     expected_remote_hash: Option<Option<String>>,
 ) -> Result<SyncResult> {
-    ctx.assert_subscription()?;
+    ctx.assert_configured()?;
     assert_runtime_available(ctx, game)?;
     if ctx.game_running(game) {
         return fail("cloud_save_game_running");
@@ -1338,7 +1338,7 @@ pub fn resolve_conflict(
     resolution: ConflictResolution,
     on_progress: Option<SyncProgressFn>,
 ) -> Result<SyncResult> {
-    ctx.assert_subscription()?;
+    ctx.assert_configured()?;
     assert_runtime_available(ctx, game)?;
     if ctx.game_running(game) {
         return fail("cloud_save_game_running");

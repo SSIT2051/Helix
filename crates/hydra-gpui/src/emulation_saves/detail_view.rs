@@ -229,7 +229,7 @@ fn cover_image(url: String, cx: &mut App) -> Option<std::sync::Arc<gpui::RenderI
     None
 }
 
-fn save_card(system: &str, record: &SaveRecord, subscribed: bool, cx: &mut App) -> AnyElement {
+fn save_card(system: &str, record: &SaveRecord, ready: bool, cx: &mut App) -> AnyElement {
     let ps1 = system == "ps1";
     let key = record_key(record);
     let (exporting, backing_up) = with(|s| {
@@ -342,7 +342,7 @@ fn save_card(system: &str, record: &SaveRecord, subscribed: bool, cx: &mut App) 
                 )
                 .disabled(exporting),
             ];
-            if subscribed {
+            if ready {
                 items.push(
                     Item::new(
                         "backup",
@@ -413,7 +413,7 @@ fn memory_cards_section(
     cx: &mut App,
 ) -> AnyElement {
     let ps1 = system == "ps1";
-    let subscribed = super::subscribed(cx);
+    let ready = super::ready(cx);
     let (records, query, collapsed, pages) = with(|s| {
         (
             s.detail.records.clone(),
@@ -586,7 +586,7 @@ fn memory_cards_section(
                             )),
                     ),
             )
-            .when(subscribed, |d| {
+            .when(ready, |d| {
                 let (platform, card, count) =
                     (system.to_string(), card_path.clone(), records.len());
                 d.child(
@@ -676,7 +676,7 @@ fn memory_cards_section(
                 .iter()
                 .skip(page * PAGE_SIZE)
                 .take(PAGE_SIZE)
-                .map(|r| save_card(system, r, subscribed, cx))
+                .map(|r| save_card(system, r, ready, cx))
                 .collect();
             group = group.child(grid(cells, columns, cell, 8., 8.));
             if page_count > 1 {
@@ -948,7 +948,7 @@ fn dolphin_platform_label(platform: &str) -> Option<&'static str> {
 /// The cloud saves section (nothing while a configured provider has no saves).
 fn cloud_saves_section(system: &str, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let width = CLOUD_WIDTH.with(|w| w.get());
-    if !super::subscribed(cx) {
+    if !super::ready(cx) {
         let (columns, cell) = cloud_columns(width, 4);
         let preview = grid(
             (0..4).map(|_| cloud_card(None, system)).collect(),
@@ -1078,12 +1078,7 @@ fn cloud_saves_section(system: &str, window: &mut Window, cx: &mut App) -> Optio
 
 /// A local saves section card: the memory card save card's look, the save's
 /// location and size, and Back up (for a save matched with a game).
-fn local_save_card(
-    platform: &str,
-    record: &SaveRecord,
-    subscribed: bool,
-    cx: &mut App,
-) -> AnyElement {
+fn local_save_card(platform: &str, record: &SaveRecord, ready: bool, cx: &mut App) -> AnyElement {
     let key = format!("{platform}::{}", record_key(record));
     let backing_up =
         with(|s| s.detail.backing_up_key.as_deref() == Some(record_key(record).as_str()));
@@ -1193,7 +1188,7 @@ fn local_save_card(
                         .child(meta),
                 ),
         )
-        .when(subscribed, |d| {
+        .when(ready, |d| {
             d.child(kebab_turned(menu_id, false, move |_, cx| {
                 let items = vec![
                     Item::new(
@@ -1227,7 +1222,7 @@ fn local_save_card(
 /// The local saves section: the saves PPSSPP or Dolphin keep on this
 /// device (Refresh reads the folders again).
 fn local_saves_section(system: &str, window: &mut Window, cx: &mut App) -> AnyElement {
-    let subscribed = super::subscribed(cx);
+    let ready = super::ready(cx);
     let (saves, loading) = with(|s| (s.detail.local.clone(), s.detail.local_loading));
     let refresh = button("local-saves-refresh", ButtonTheme::Outline).disabled(loading);
     let refresh = if loading {
@@ -1277,7 +1272,7 @@ fn local_saves_section(system: &str, window: &mut Window, cx: &mut App) -> AnyEl
     let (columns, cell) = auto_fill(MEMCARD_WIDTH.with(|w| w.get()), 300., 8.);
     let cells = saves
         .iter()
-        .map(|(platform, save)| local_save_card(platform, save, subscribed, cx))
+        .map(|(platform, save)| local_save_card(platform, save, ready, cx))
         .collect();
     section
         .child(grid(cells, columns, cell, 8., 8.))

@@ -2,14 +2,13 @@
 //!
 //! The save engine only needs four operations: keep a snapshot index, keep a
 //! snapshot manifest, upload file blobs and download them again. This module
-//! implements those operations on top of a `Store` (a local folder, WebDAV, a
-//! native Google Drive/OneDrive/Dropbox client, or Helix Cloud), so cloud saves
-//! work without a Hydra account and without an external helper binary.
+//! implements those operations on top of a `Store` (a local folder, WebDAV,
+//! Google Drive/Dropbox through OpenDAL, or OneDrive's Graph app folder), so
+//! cloud saves work without a Hydra account and without an external helper
+//! binary.
 //!
-//! The three hosted providers use their own OAuth 2.0 sign-in and REST APIs.
-//! WebDAV covers Nextcloud, Synology, ownCloud and Apache mod_dav directly.
-//! Helix Cloud stores saves in Supabase Storage under the signed-in Helix
-//! account, with one private folder per user.
+//! The hosted providers use the `oauth2` crate for sign-in and refresh. WebDAV
+//! covers Nextcloud, Synology, ownCloud and Apache mod_dav directly.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -78,7 +77,6 @@ pub enum ProviderConfig {
         #[serde(default)]
         password: StoredSecret,
     },
-    HelixCloud {},
     #[serde(rename = "gdrive")]
     GoogleDrive {
         #[serde(default)]
@@ -187,13 +185,13 @@ pub fn from_db(db: &Arc<Db>) -> Result<Arc<dyn CloudProvider>> {
             }
             Arc::new(WebDavStore::new(url, username, password.reveal()))
         }
-        ProviderConfig::HelixCloud {} => Arc::new(SupabaseStore::new(db.clone())),
         ProviderConfig::GoogleDrive {
             client_id,
             client_secret,
             refresh_token,
-        } => Arc::new(GoogleDriveStore::new(
+        } => Arc::new(OpendalStore::new(
             db.clone(),
+            OAuthProvider::GoogleDrive,
             native_credentials(
                 OAuthProvider::GoogleDrive,
                 &client_id,
@@ -214,8 +212,9 @@ pub fn from_db(db: &Arc<Db>) -> Result<Arc<dyn CloudProvider>> {
             client_id,
             client_secret,
             refresh_token,
-        } => Arc::new(DropboxStore::new(
+        } => Arc::new(OpendalStore::new(
             db.clone(),
+            OAuthProvider::Dropbox,
             native_credentials(OAuthProvider::Dropbox, &client_id, &client_secret.reveal())?,
             refresh_token.reveal(),
         )),
@@ -235,7 +234,6 @@ pub fn configured(db: &Db) -> bool {
     match serde_json::from_value::<ProviderConfig>(value) {
         Ok(ProviderConfig::Local { folder }) => !folder.trim().is_empty(),
         Ok(ProviderConfig::WebDav { url, .. }) => !url.trim().is_empty(),
-        Ok(ProviderConfig::HelixCloud {}) => hydra_helix_account::current(db).is_some(),
         Ok(ProviderConfig::GoogleDrive { refresh_token, .. })
         | Ok(ProviderConfig::OneDrive { refresh_token, .. })
         | Ok(ProviderConfig::Dropbox { refresh_token, .. }) => !refresh_token.reveal().is_empty(),
@@ -629,7 +627,7 @@ struct CachedToken {
     expires_at: Instant,
 }
 
-/// One OAuth session shared by a provider's API calls. The refresh token is
+/// One OAuth session shared by a provider's storage calls. The refresh token is
 /// kept in memory and refreshed shortly before the access token expires.
 struct OAuthSession {
     db: Arc<Db>,
@@ -716,284 +714,183 @@ impl OAuthSession {
     }
 }
 
-fn response_error(label: &str, response: reqwest::blocking::Response) -> Error {
-    let status = response.status();
-    let body = response.text().unwrap_or_default();
-    Error::new(format!(
-        "{label}: {status}: {}",
-        body.chars().take(300).collect::<String>()
-    ))
+fn opendal_runtime() -> &'static tokio::runtime::Runtime {
+    static RUNTIME: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    RUNTIME.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("cloud save runtime")
+    })
 }
 
-fn json_response<T: serde::de::DeserializeOwned>(
-    label: &str,
-    response: reqwest::blocking::Response,
-) -> Result<T> {
-    let status = response.status();
-    let body = response
-        .text()
-        .map_err(|error| Error::new(format!("{label}: {error}")))?;
-    if !status.is_success() {
-        return Err(Error::new(format!(
-            "{label}: {status}: {}",
-            body.chars().take(300).collect::<String>()
-        )));
-    }
-    serde_json::from_str(&body).map_err(|error| Error::new(format!("{label}: {error}")))
+fn opendal_error(label: &str, error: opendal::Error) -> Error {
+    Error::new(format!("{label}: {error}"))
 }
 
-fn write_temp(bytes: &[u8]) -> Result<PathBuf> {
-    let path = std::env::temp_dir().join(format!("helix-cloud-{}.tmp", uuid::Uuid::new_v4()));
-    std::fs::write(&path, bytes)
-        .map_err(|error| Error::new(format!("write {}: {error}", path.display())))?;
-    Ok(path)
+fn opendal_operator(
+    provider: OAuthProvider,
+    access_token: &str,
+    root: &str,
+) -> Result<opendal::blocking::Operator> {
+    let _guard = opendal_runtime().enter();
+    let operator = match provider {
+        OAuthProvider::GoogleDrive => {
+            let builder = opendal::services::Gdrive::default()
+                .access_token(access_token)
+                .scope("https://www.googleapis.com/auth/drive.file")
+                .root(root);
+            opendal::Operator::new(builder).map_err(|e| opendal_error("gdrive", e))?
+        }
+        // OneDrive is served by OneDriveStore, which keeps the app-folder scope.
+        OAuthProvider::OneDrive => {
+            let builder = opendal::services::Onedrive::default()
+                .access_token(access_token)
+                .root(root);
+            opendal::Operator::new(builder).map_err(|e| opendal_error("onedrive", e))?
+        }
+        OAuthProvider::Dropbox => {
+            let builder = opendal::services::Dropbox::default()
+                .access_token(access_token)
+                .root(root);
+            opendal::Operator::new(builder).map_err(|e| opendal_error("dropbox", e))?
+        }
+    };
+    opendal::blocking::Operator::new(operator).map_err(|e| opendal_error("cloud_save", e))
 }
 
-struct GoogleDriveStore {
+/// Google Drive and Dropbox through one OpenDAL operator. OAuth is refreshed
+/// here, so the operator is rebuilt only when the access token rolls over.
+struct OpendalStore {
     session: OAuthSession,
-    folder: Mutex<Option<String>>,
+    provider: OAuthProvider,
+    root: &'static str,
+    operator: Mutex<Option<(String, opendal::blocking::Operator)>>,
 }
 
-impl GoogleDriveStore {
-    fn new(db: Arc<Db>, credentials: Credentials, refresh_token: String) -> Self {
+impl OpendalStore {
+    fn new(
+        db: Arc<Db>,
+        provider: OAuthProvider,
+        credentials: Credentials,
+        refresh_token: String,
+    ) -> Self {
+        let root = match provider {
+            OAuthProvider::GoogleDrive => "Helix Cloud Saves",
+            // OneDrive is served by OneDriveStore, not this OpenDAL store.
+            OAuthProvider::OneDrive => "Apps/Helix",
+            OAuthProvider::Dropbox => "Helix Cloud Saves",
+        };
         Self {
-            session: OAuthSession::new(db, OAuthProvider::GoogleDrive, credentials, refresh_token),
-            folder: Mutex::new(None),
+            session: OAuthSession::new(db, provider, credentials, refresh_token),
+            provider,
+            root,
+            operator: Mutex::new(None),
         }
     }
 
-    fn folder_id(&self) -> Result<String> {
-        if let Some(id) = self
-            .folder
+    fn operator(&self) -> Result<opendal::blocking::Operator> {
+        let access = self.session.access_token()?;
+        let mut cached = self
+            .operator
             .lock()
-            .map_err(|_| Error::new("cloud_save_oauth_lock"))?
-            .clone()
-        {
-            return Ok(id);
+            .map_err(|_| Error::new("cloud_save_oauth_lock"))?;
+        if let Some((token, operator)) = cached.as_ref() {
+            if token == &access {
+                return Ok(operator.clone());
+            }
         }
-        let query = "name = 'Helix Cloud Saves' and mimeType = 'application/vnd.google-apps.folder' and 'root' in parents and trashed = false";
-        let mut url = reqwest::Url::parse("https://www.googleapis.com/drive/v3/files")
-            .map_err(|error| Error::new(format!("drive url: {error}")))?;
-        url.query_pairs_mut()
-            .append_pair("q", query)
-            .append_pair("fields", "files(id)")
-            .append_pair("spaces", "drive");
-        let response = self
-            .session
-            .request(reqwest::Method::GET, url.as_str())?
-            .send()
-            .map_err(|error| Error::new(format!("drive folder: {error}")))?;
-        let body: Value = json_response("drive folder", response)?;
-        if let Some(id) = body
-            .get("files")
-            .and_then(Value::as_array)
-            .and_then(|files| files.first())
-            .and_then(|file| file.get("id"))
-            .and_then(Value::as_str)
-        {
-            let id = id.to_string();
-            *self
-                .folder
-                .lock()
-                .map_err(|_| Error::new("cloud_save_oauth_lock"))? = Some(id.clone());
-            return Ok(id);
-        }
-        let response = self
-            .session
-            .request(
-                reqwest::Method::POST,
-                "https://www.googleapis.com/drive/v3/files",
-            )?
-            .json(&json!({
-                "name": "Helix Cloud Saves",
-                "mimeType": "application/vnd.google-apps.folder",
-                "parents": ["root"],
-            }))
-            .send()
-            .map_err(|error| Error::new(format!("drive create folder: {error}")))?;
-        let body: Value = json_response("drive create folder", response)?;
-        let id = body
-            .get("id")
-            .and_then(Value::as_str)
-            .ok_or_else(|| Error::new("drive create folder: missing id"))?
-            .to_string();
-        *self
-            .folder
-            .lock()
-            .map_err(|_| Error::new("cloud_save_oauth_lock"))? = Some(id.clone());
-        Ok(id)
+        let operator = opendal_operator(self.provider, &access, self.root)?;
+        *cached = Some((access, operator.clone()));
+        Ok(operator)
     }
 
-    fn find(&self, name: &str, folder: &str) -> Result<Option<String>> {
-        let query = format!("name = '{name}' and '{folder}' in parents and trashed = false");
-        let mut url = reqwest::Url::parse("https://www.googleapis.com/drive/v3/files")
-            .map_err(|error| Error::new(format!("drive url: {error}")))?;
-        url.query_pairs_mut()
-            .append_pair("q", &query)
-            .append_pair("fields", "files(id)");
-        let response = self
-            .session
-            .request(reqwest::Method::GET, url.as_str())?
-            .send()
-            .map_err(|error| Error::new(format!("drive find: {error}")))?;
-        let body: Value = json_response("drive find", response)?;
-        Ok(body
-            .get("files")
-            .and_then(Value::as_array)
-            .and_then(|files| files.first())
-            .and_then(|file| file.get("id"))
-            .and_then(Value::as_str)
-            .map(str::to_string))
-    }
-
-    fn upload(&self, key: &str, source: &Path) -> Result<()> {
-        let name = flat_key(key)?;
-        let folder = self.folder_id()?;
-        let existing = self.find(&name, &folder)?;
-        let length = std::fs::metadata(source)
-            .map_err(|error| Error::new(format!("inspect {}: {error}", source.display())))?
-            .len();
-        let (method, url, metadata) = match &existing {
-            Some(id) => (
-                reqwest::Method::PATCH,
-                format!(
-                    "https://www.googleapis.com/upload/drive/v3/files/{}?uploadType=resumable",
-                    encode_segment(id)
-                ),
-                json!({}),
-            ),
-            None => (
-                reqwest::Method::POST,
-                "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id"
-                    .to_string(),
-                json!({ "name": name, "parents": [folder] }),
-            ),
-        };
-        let response = self
-            .session
-            .request(method, &url)?
-            .header("X-Upload-Content-Type", "application/octet-stream")
-            .header("X-Upload-Content-Length", length)
-            .json(&metadata)
-            .send()
-            .map_err(|error| Error::new(format!("drive upload: {error}")))?;
-        if !response.status().is_success() {
-            return Err(response_error("drive upload", response));
-        }
-        let location = response
-            .headers()
-            .get(reqwest::header::LOCATION)
-            .and_then(|value| value.to_str().ok())
-            .ok_or_else(|| Error::new("drive upload: missing upload URL"))?
-            .to_string();
-        let file = File::open(source)
-            .map_err(|error| Error::new(format!("open {}: {error}", source.display())))?;
-        let response = self
-            .session
-            .request(reqwest::Method::PUT, &location)?
-            .header(reqwest::header::CONTENT_LENGTH, length)
-            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
-            .body(reqwest::blocking::Body::from(file))
-            .send()
-            .map_err(|error| Error::new(format!("drive upload body: {error}")))?;
-        if !response.status().is_success() {
-            return Err(response_error("drive upload body", response));
-        }
-        Ok(())
+    fn path(&self, key: &str) -> Result<String> {
+        flat_key(key)
     }
 }
 
-impl Store for GoogleDriveStore {
+impl Store for OpendalStore {
     fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
-        let name = flat_key(key)?;
-        let folder = self.folder_id()?;
-        let Some(id) = self.find(&name, &folder)? else {
-            return Ok(None);
-        };
-        let url = format!(
-            "https://www.googleapis.com/drive/v3/files/{}?alt=media",
-            encode_segment(&id)
-        );
-        let response = self
-            .session
-            .request(reqwest::Method::GET, &url)?
-            .send()
-            .map_err(|error| Error::new(format!("drive get: {error}")))?;
-        if response.status().as_u16() == 404 {
-            return Ok(None);
+        let path = self.path(key)?;
+        let operator = self.operator()?;
+        match operator.read(&path) {
+            Ok(bytes) => Ok(Some(bytes.to_vec())),
+            Err(error) if error.kind() == opendal::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(opendal_error(
+                &format!("{} get {key}", self.provider.kind()),
+                error,
+            )),
         }
-        if !response.status().is_success() {
-            return Err(response_error("drive get", response));
-        }
-        let bytes = response
-            .bytes()
-            .map_err(|error| Error::new(format!("drive get: {error}")))?;
-        Ok(Some(bytes.to_vec()))
     }
 
     fn put(&self, key: &str, bytes: &[u8]) -> Result<()> {
-        let temp = write_temp(bytes)?;
-        let result = self.upload(key, &temp);
-        let _ = std::fs::remove_file(&temp);
-        result
+        let path = self.path(key)?;
+        let operator = self.operator()?;
+        operator.write(&path, bytes.to_vec()).map_err(|error| {
+            opendal_error(&format!("{} put {key}", self.provider.kind()), error)
+        })?;
+        Ok(())
     }
 
     fn put_file(&self, key: &str, source: &Path) -> Result<()> {
-        self.upload(key, source)
+        let path = self.path(key)?;
+        let operator = self.operator()?;
+        let mut writer = operator
+            .writer(&path)
+            .map_err(|error| opendal_error(&format!("{} put {key}", self.provider.kind()), error))?
+            .into_std_write();
+        let mut file = File::open(source)
+            .map_err(|error| Error::new(format!("open {}: {error}", source.display())))?;
+        std::io::copy(&mut file, &mut writer)
+            .map_err(|error| Error::new(format!("{} put {key}: {error}", self.provider.kind())))?;
+        writer
+            .close()
+            .map_err(|error| Error::new(format!("{} put {key}: {error}", self.provider.kind())))?;
+        Ok(())
     }
 
     fn get_to(&self, key: &str, dest: &Path) -> Result<()> {
-        let name = flat_key(key)?;
-        let folder = self.folder_id()?;
-        let Some(id) = self.find(&name, &folder)? else {
-            return fail("cloud_save_provider_file_missing");
-        };
-        let url = format!(
-            "https://www.googleapis.com/drive/v3/files/{}?alt=media",
-            encode_segment(&id)
-        );
-        let mut response = self
-            .session
-            .request(reqwest::Method::GET, &url)?
-            .send()
-            .and_then(reqwest::blocking::Response::error_for_status)
-            .map_err(|error| Error::new(format!("drive get: {error}")))?;
+        let path = self.path(key)?;
+        let operator = self.operator()?;
+        let mut reader = operator
+            .reader(&path)
+            .map_err(|error| opendal_error(&format!("{} get {key}", self.provider.kind()), error))?
+            .into_std_read(..)
+            .map_err(|error| {
+                opendal_error(&format!("{} get {key}", self.provider.kind()), error)
+            })?;
         if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent)
                 .map_err(|error| Error::new(format!("create {}: {error}", parent.display())))?;
         }
         let mut file = File::create(dest)
             .map_err(|error| Error::new(format!("create {}: {error}", dest.display())))?;
-        std::io::copy(&mut response, &mut file)
-            .map_err(|error| Error::new(format!("drive get: {error}")))?;
+        std::io::copy(&mut reader, &mut file)
+            .map_err(|error| Error::new(format!("{} get {key}: {error}", self.provider.kind())))?;
         Ok(())
     }
 
     fn delete(&self, key: &str) -> Result<()> {
-        let name = flat_key(key)?;
-        let folder = self.folder_id()?;
-        let Some(id) = self.find(&name, &folder)? else {
-            return Ok(());
-        };
-        let url = format!(
-            "https://www.googleapis.com/drive/v3/files/{}",
-            encode_segment(&id)
-        );
-        let response = self
-            .session
-            .request(reqwest::Method::DELETE, &url)?
-            .send()
-            .map_err(|error| Error::new(format!("drive delete: {error}")))?;
-        if response.status().as_u16() == 404 {
-            return Ok(());
+        let path = self.path(key)?;
+        let operator = self.operator()?;
+        match operator.delete(&path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == opendal::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(opendal_error(
+                &format!("{} delete {key}", self.provider.kind()),
+                error,
+            )),
         }
-        if !response.status().is_success() {
-            return Err(response_error("drive delete", response));
-        }
-        Ok(())
     }
 }
 
+/// OneDrive through Microsoft Graph's app folder (`special/approot`).
+///
+/// OpenDAL's OneDrive service targets `/me/drive/root`, which needs the broad
+/// `Files.ReadWrite` scope. Helix keeps the narrower `Files.ReadWrite.AppFolder`
+/// scope and therefore talks to Graph directly.
 struct OneDriveStore {
     session: OAuthSession,
 }
@@ -1169,399 +1066,37 @@ impl Store for OneDriveStore {
     }
 }
 
-struct DropboxStore {
-    session: OAuthSession,
-    folder_ready: Mutex<bool>,
+fn write_temp(bytes: &[u8]) -> Result<PathBuf> {
+    let path = std::env::temp_dir().join(format!("helix-cloud-{}.tmp", uuid::Uuid::new_v4()));
+    std::fs::write(&path, bytes)
+        .map_err(|error| Error::new(format!("write {}: {error}", path.display())))?;
+    Ok(path)
 }
 
-impl DropboxStore {
-    fn new(db: Arc<Db>, credentials: Credentials, refresh_token: String) -> Self {
-        Self {
-            session: OAuthSession::new(db, OAuthProvider::Dropbox, credentials, refresh_token),
-            folder_ready: Mutex::new(false),
-        }
-    }
-
-    fn path(key: &str) -> Result<String> {
-        Ok(format!("/Helix Cloud Saves/{}", flat_key(key)?))
-    }
-
-    fn ensure_folder(&self) -> Result<()> {
-        if *self
-            .folder_ready
-            .lock()
-            .map_err(|_| Error::new("cloud_save_oauth_lock"))?
-        {
-            return Ok(());
-        }
-        let response = self
-            .session
-            .request(
-                reqwest::Method::POST,
-                "https://api.dropboxapi.com/2/files/create_folder_v2",
-            )?
-            .json(&json!({ "path": "/Helix Cloud Saves", "autorename": false }))
-            .send()
-            .map_err(|error| Error::new(format!("dropbox folder: {error}")))?;
-        if !response.status().is_success() && response.status().as_u16() != 409 {
-            return Err(response_error("dropbox folder", response));
-        }
-        *self
-            .folder_ready
-            .lock()
-            .map_err(|_| Error::new("cloud_save_oauth_lock"))? = true;
-        Ok(())
-    }
-
-    fn upload_small(&self, path: &str, source: &Path, length: u64) -> Result<()> {
-        let arg = json!({
-            "path": path,
-            "mode": "overwrite",
-            "autorename": false,
-            "mute": false,
-        });
-        let file = File::open(source)
-            .map_err(|error| Error::new(format!("open {}: {error}", source.display())))?;
-        let response = self
-            .session
-            .request(
-                reqwest::Method::POST,
-                "https://api.dropboxapi.com/2/files/upload",
-            )?
-            .header(
-                "Dropbox-API-Arg",
-                serde_json::to_string(&arg)
-                    .map_err(|error| Error::new(format!("dropbox arg: {error}")))?,
-            )
-            .header(reqwest::header::CONTENT_LENGTH, length)
-            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
-            .body(reqwest::blocking::Body::from(file))
-            .send()
-            .map_err(|error| Error::new(format!("dropbox upload: {error}")))?;
-        if !response.status().is_success() {
-            return Err(response_error("dropbox upload", response));
-        }
-        Ok(())
-    }
-
-    fn upload_large(&self, path: &str, source: &Path, length: u64) -> Result<()> {
-        use std::io::Read;
-        let mut file = File::open(source)
-            .map_err(|error| Error::new(format!("open {}: {error}", source.display())))?;
-        let mut buffer = vec![0u8; 8 * 1024 * 1024];
-        let first = file
-            .read(&mut buffer)
-            .map_err(|error| Error::new(format!("read {}: {error}", source.display())))?;
-        let response = self
-            .session
-            .request(
-                reqwest::Method::POST,
-                "https://api.dropboxapi.com/2/files/upload_session/start",
-            )?
-            .header("Dropbox-API-Arg", r#"{"close":false}"#)
-            .body(buffer[..first].to_vec())
-            .send()
-            .map_err(|error| Error::new(format!("dropbox session: {error}")))?;
-        let body: Value = json_response("dropbox session", response)?;
-        let session_id = body
-            .get("session_id")
-            .and_then(Value::as_str)
-            .ok_or_else(|| Error::new("dropbox session: missing id"))?
-            .to_string();
-        let mut offset = first as u64;
-        loop {
-            let read = file
-                .read(&mut buffer)
-                .map_err(|error| Error::new(format!("read {}: {error}", source.display())))?;
-            if read == 0 {
-                break;
-            }
-            let arg = json!({
-                "cursor": { "session_id": session_id, "offset": offset },
-                "close": false,
-            });
-            let response = self
-                .session
-                .request(
-                    reqwest::Method::POST,
-                    "https://api.dropboxapi.com/2/files/upload_session/append_v2",
-                )?
-                .header(
-                    "Dropbox-API-Arg",
-                    serde_json::to_string(&arg)
-                        .map_err(|error| Error::new(format!("dropbox arg: {error}")))?,
-                )
-                .body(buffer[..read].to_vec())
-                .send()
-                .map_err(|error| Error::new(format!("dropbox append: {error}")))?;
-            if !response.status().is_success() {
-                return Err(response_error("dropbox append", response));
-            }
-            offset += read as u64;
-        }
-        if offset != length {
-            return fail("dropbox upload: size changed while reading");
-        }
-        let arg = json!({
-            "cursor": { "session_id": session_id, "offset": offset },
-            "commit": {
-                "path": path,
-                "mode": "overwrite",
-                "autorename": false,
-                "mute": false,
-            },
-        });
-        let response = self
-            .session
-            .request(
-                reqwest::Method::POST,
-                "https://api.dropboxapi.com/2/files/upload_session/finish",
-            )?
-            .header(
-                "Dropbox-API-Arg",
-                serde_json::to_string(&arg)
-                    .map_err(|error| Error::new(format!("dropbox arg: {error}")))?,
-            )
-            .body(Vec::new())
-            .send()
-            .map_err(|error| Error::new(format!("dropbox finish: {error}")))?;
-        if !response.status().is_success() {
-            return Err(response_error("dropbox finish", response));
-        }
-        Ok(())
-    }
+fn response_error(label: &str, response: reqwest::blocking::Response) -> Error {
+    let status = response.status();
+    let body = response.text().unwrap_or_default();
+    Error::new(format!(
+        "{label}: {status}: {}",
+        body.chars().take(300).collect::<String>()
+    ))
 }
 
-impl Store for DropboxStore {
-    fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
-        self.ensure_folder()?;
-        let path = Self::path(key)?;
-        let arg = json!({ "path": path });
-        let response = self
-            .session
-            .request(
-                reqwest::Method::POST,
-                "https://api.dropboxapi.com/2/files/download",
-            )?
-            .header(
-                "Dropbox-API-Arg",
-                serde_json::to_string(&arg)
-                    .map_err(|error| Error::new(format!("dropbox arg: {error}")))?,
-            )
-            .body(Vec::new())
-            .send()
-            .map_err(|error| Error::new(format!("dropbox get: {error}")))?;
-        if response.status().as_u16() == 409 {
-            return Ok(None);
-        }
-        if !response.status().is_success() {
-            return Err(response_error("dropbox get", response));
-        }
-        let bytes = response
-            .bytes()
-            .map_err(|error| Error::new(format!("dropbox get: {error}")))?;
-        Ok(Some(bytes.to_vec()))
+fn json_response<T: serde::de::DeserializeOwned>(
+    label: &str,
+    response: reqwest::blocking::Response,
+) -> Result<T> {
+    let status = response.status();
+    let body = response
+        .text()
+        .map_err(|error| Error::new(format!("{label}: {error}")))?;
+    if !status.is_success() {
+        return Err(Error::new(format!(
+            "{label}: {status}: {}",
+            body.chars().take(300).collect::<String>()
+        )));
     }
-
-    fn put(&self, key: &str, bytes: &[u8]) -> Result<()> {
-        let temp = write_temp(bytes)?;
-        let result = self.put_file(key, &temp);
-        let _ = std::fs::remove_file(&temp);
-        result
-    }
-
-    fn put_file(&self, key: &str, source: &Path) -> Result<()> {
-        self.ensure_folder()?;
-        let path = Self::path(key)?;
-        let length = std::fs::metadata(source)
-            .map_err(|error| Error::new(format!("inspect {}: {error}", source.display())))?
-            .len();
-        if length > 100 * 1024 * 1024 {
-            self.upload_large(&path, source, length)
-        } else {
-            self.upload_small(&path, source, length)
-        }
-    }
-
-    fn get_to(&self, key: &str, dest: &Path) -> Result<()> {
-        self.ensure_folder()?;
-        let path = Self::path(key)?;
-        let arg = json!({ "path": path });
-        let mut response = self
-            .session
-            .request(
-                reqwest::Method::POST,
-                "https://api.dropboxapi.com/2/files/download",
-            )?
-            .header(
-                "Dropbox-API-Arg",
-                serde_json::to_string(&arg)
-                    .map_err(|error| Error::new(format!("dropbox arg: {error}")))?,
-            )
-            .body(Vec::new())
-            .send()
-            .and_then(reqwest::blocking::Response::error_for_status)
-            .map_err(|error| Error::new(format!("dropbox get: {error}")))?;
-        if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| Error::new(format!("create {}: {error}", parent.display())))?;
-        }
-        let mut file = File::create(dest)
-            .map_err(|error| Error::new(format!("create {}: {error}", dest.display())))?;
-        std::io::copy(&mut response, &mut file)
-            .map_err(|error| Error::new(format!("dropbox get: {error}")))?;
-        Ok(())
-    }
-
-    fn delete(&self, key: &str) -> Result<()> {
-        self.ensure_folder()?;
-        let path = Self::path(key)?;
-        let response = self
-            .session
-            .request(
-                reqwest::Method::POST,
-                "https://api.dropboxapi.com/2/files/delete_v2",
-            )?
-            .json(&json!({ "path": path }))
-            .send()
-            .map_err(|error| Error::new(format!("dropbox delete: {error}")))?;
-        if response.status().as_u16() == 409 {
-            return Ok(());
-        }
-        if !response.status().is_success() {
-            return Err(response_error("dropbox delete", response));
-        }
-        Ok(())
-    }
-}
-
-const SUPABASE_BUCKET: &str = "helix-cloud-saves";
-
-struct SupabaseStore {
-    db: Arc<Db>,
-    client: reqwest::blocking::Client,
-}
-
-impl SupabaseStore {
-    fn new(db: Arc<Db>) -> Self {
-        Self {
-            db,
-            client: reqwest::blocking::Client::builder()
-                .timeout(std::time::Duration::from_secs(300))
-                .build()
-                .unwrap_or_else(|_| reqwest::blocking::Client::new()),
-        }
-    }
-
-    fn request(
-        &self,
-        method: reqwest::Method,
-        key: &str,
-    ) -> Result<reqwest::blocking::RequestBuilder> {
-        let session = hydra_helix_account::current(&self.db)
-            .ok_or_else(|| Error::new("helix_account_required"))?;
-        let token = hydra_helix_account::access_token(&self.db)?;
-        let object = format!("{}/{}", session.user_id, key.trim_start_matches('/'));
-        let mut url = format!(
-            "{}/storage/v1/object/{}/{}",
-            hydra_helix_account::supabase_url(),
-            SUPABASE_BUCKET,
-            encode_key(&object)
-        );
-        if method == reqwest::Method::GET {
-            let stamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis())
-                .unwrap_or_default();
-            url.push_str(&format!("?t={stamp}"));
-        }
-        Ok(self
-            .client
-            .request(method, url)
-            .header("apikey", hydra_helix_account::supabase_anon_key())
-            .bearer_auth(token))
-    }
-}
-
-impl Store for SupabaseStore {
-    fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
-        let response = self
-            .request(reqwest::Method::GET, key)?
-            .send()
-            .map_err(|e| Error::new(format!("Helix Cloud GET {key}: {e}")))?;
-        let status = response.status().as_u16();
-        if status == 404 || status == 400 {
-            return Ok(None);
-        }
-        let response = response
-            .error_for_status()
-            .map_err(|e| Error::new(format!("Helix Cloud GET {key}: {e}")))?;
-        let bytes = response
-            .bytes()
-            .map_err(|e| Error::new(format!("Helix Cloud GET {key}: {e}")))?;
-        Ok(Some(bytes.to_vec()))
-    }
-
-    fn put(&self, key: &str, bytes: &[u8]) -> Result<()> {
-        self.request(reqwest::Method::POST, key)?
-            .header("x-upsert", "true")
-            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
-            .body(bytes.to_vec())
-            .send()
-            .and_then(reqwest::blocking::Response::error_for_status)
-            .map_err(|e| Error::new(format!("Helix Cloud PUT {key}: {e}")))?;
-        Ok(())
-    }
-
-    fn put_file(&self, key: &str, source: &Path) -> Result<()> {
-        let file = std::fs::File::open(source)
-            .map_err(|e| Error::new(format!("open {}: {e}", source.display())))?;
-        let length = file
-            .metadata()
-            .map_err(|e| Error::new(format!("inspect {}: {e}", source.display())))?
-            .len();
-        self.request(reqwest::Method::POST, key)?
-            .header("x-upsert", "true")
-            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
-            .header(reqwest::header::CONTENT_LENGTH, length)
-            .body(reqwest::blocking::Body::from(file))
-            .send()
-            .and_then(reqwest::blocking::Response::error_for_status)
-            .map_err(|e| Error::new(format!("Helix Cloud PUT {key}: {e}")))?;
-        Ok(())
-    }
-
-    fn get_to(&self, key: &str, dest: &Path) -> Result<()> {
-        let mut response = self
-            .request(reqwest::Method::GET, key)?
-            .send()
-            .and_then(reqwest::blocking::Response::error_for_status)
-            .map_err(|e| Error::new(format!("Helix Cloud GET {key}: {e}")))?;
-        if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| Error::new(format!("create {}: {e}", parent.display())))?;
-        }
-        let mut file = std::fs::File::create(dest)
-            .map_err(|e| Error::new(format!("create {}: {e}", dest.display())))?;
-        std::io::copy(&mut response, &mut file)
-            .map_err(|e| Error::new(format!("Helix Cloud GET {key}: {e}")))?;
-        Ok(())
-    }
-
-    fn delete(&self, key: &str) -> Result<()> {
-        let response = self
-            .request(reqwest::Method::DELETE, key)?
-            .send()
-            .map_err(|e| Error::new(format!("Helix Cloud DELETE {key}: {e}")))?;
-        let status = response.status().as_u16();
-        if status == 404 || status == 400 {
-            return Ok(());
-        }
-        response
-            .error_for_status()
-            .map_err(|e| Error::new(format!("Helix Cloud DELETE {key}: {e}")))?;
-        Ok(())
-    }
+    serde_json::from_str(&body).map_err(|error| Error::new(format!("{label}: {error}")))
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

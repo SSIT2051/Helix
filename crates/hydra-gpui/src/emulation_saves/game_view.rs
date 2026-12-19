@@ -339,8 +339,8 @@ fn prompt(art: AnyElement, title: String, text: String, action: Option<AnyElemen
 /// The emulation saves of the game in the options modal (`platform` is
 /// ps1 / ps2 / psp / gamecube / wii).
 pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
-    let subscribed = super::subscribed(cx);
-    if !subscribed {
+    let ready = super::ready(cx);
+    if !ready {
         // __upgrade
         return div()
             .flex()

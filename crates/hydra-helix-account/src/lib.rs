@@ -1,9 +1,9 @@
 //! Optional Helix accounts.
 //!
-//! Helix does not need an account to launch, download or keep a local
-//! library. An account only unlocks the community, the playtime leaderboard
-//! and Helix Cloud saves. Supabase owns the password hashing and sessions;
-//! this crate stores the session encrypted with the OS key store.
+//! Helix does not need an account to launch, download, keep a local library
+//! or sync saves. An account only unlocks the community and the playtime
+//! leaderboard. Supabase owns the password hashing and sessions; this crate
+//! stores the session encrypted with the OS key store.
 //!
 //! Usernames are the login name. Supabase still needs an email-shaped
 //! identifier, so the auth email is `<username>@helix.local`; the optional

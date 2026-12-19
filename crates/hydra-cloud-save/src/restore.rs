@@ -330,7 +330,7 @@ pub fn restore_snapshot(
     )) {
         return Err(Error::new(hydra_core::dry_run::CLOUD_SAVE_DRY_RUN_ERROR));
     }
-    ctx.assert_subscription()?;
+    ctx.assert_configured()?;
     let temp_id = snapshot.id.clone();
     progress(RestoreStage::Starting, 0, 0);
     let manifest = remote::restore_manifest(ctx, snapshot)?;

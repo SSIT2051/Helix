@@ -128,7 +128,7 @@ pub fn set_enabled(ctx: &Ctx, game: &GameId, enabled: bool) -> Result<bool> {
         {
             return fail("cloud_save_v2_not_available");
         }
-        ctx.assert_subscription()?;
+        ctx.assert_configured()?;
     }
     // v2 and disabled are the only modes.
     persist_mode(ctx, game, if enabled { Mode::V2 } else { Mode::Disabled })?;

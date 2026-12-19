@@ -2,7 +2,7 @@
 //! (`hydra-save-stats`): the files a cloud snapshot of the game would hold,
 //! named the way the snapshot names them (the rule's raw path and the path
 //! below it), with their size and modification time. It needs no
-//! subscription, and no file is read or hashed: the parsers read what they
+//! provider, and no file is read or hashed: the parsers read what they
 //! need themselves. Custom save paths bound for cloud saves are not included.
 //!
 //! A file under a `<storeUserId>` folder also carries that store user (the

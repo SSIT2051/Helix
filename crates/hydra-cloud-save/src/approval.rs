@@ -557,7 +557,7 @@ pub fn sync_from_modal(
     if approval_id.is_some() {
         assert_can_continue()?;
     }
-    ctx.assert_subscription()?;
+    ctx.assert_configured()?;
     sync::assert_runtime_available(ctx, game)?;
 
     if let Some(id) = approval_id {

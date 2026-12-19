@@ -383,17 +383,13 @@ impl GameSettingsModal {
     fn tabs(&self, game: &LibraryGame) -> Vec<(TabId, SharedString)> {
         let shop = game.shop();
         let platform = game.str("platform");
-        // the main window's cached user details and subscription check
-        let signed_in = crate::app::user_details().is_some_and(|u| u.is_object());
-        let subscribed = crate::services::library_sync::has_active_subscription();
-        // Hydra Cloud: cloud saves v2, or a classics game's emulation
-        // saves
+        // Cloud saves need a configured storage provider, not an account.
+        let saves_ready = hydra_cloud_save::provider::configured(&crate::app::db());
+        // cloud saves v2, or a classics game's emulation saves
         let cloud_v2 =
             hydra_cloud_save::eligibility::is_v2_eligible(shop, platform, game.object_id())
-                && signed_in
-                && subscribed;
-        let emulation =
-            emulation_saves::emulation_platform(game).is_some() && signed_in && subscribed;
+                && saves_ready;
+        let emulation = emulation_saves::emulation_platform(game).is_some() && saves_ready;
         // the main window's own check (Linux, or
         // `HYDRA_DEV_SHOW_COMPATIBILITY` to see its layout)
         let compatibility = crate::game::compat::available();

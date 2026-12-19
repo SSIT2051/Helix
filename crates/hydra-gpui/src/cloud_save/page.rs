@@ -763,8 +763,8 @@ fn open_from_launch_conflict() {
 }
 
 /// `?openCloudSavePathApproval=1`: the game's pending approval (the
-/// subscription is checked first); a failed load shows the generic
-/// approval error and a toast.
+/// provider is checked first); a failed load shows the generic approval
+/// error and a toast.
 fn open_pending_approval() {
     let Some(game) = with(|c| c.state.game.clone()) else {
         return;
@@ -775,7 +775,7 @@ fn open_pending_approval() {
     }
     let loaded = ctx()
         .ok_or_else(|| Error::new("cloud_save_unavailable"))
-        .and_then(|ctx| ctx.assert_subscription())
+        .and_then(|ctx| ctx.assert_configured())
         .map(|()| approval::pending_for_game(&game));
     match loaded {
         Ok(approval) => with(|c| {
@@ -891,7 +891,7 @@ fn progress_forwarder(game: &GameId) -> sync::SyncProgressFn {
 }
 
 /// Sets the automatic sync. `Err` reverts the switch; the UI shows the
-/// toggle error toast unless the message says sign-in or a subscription
+/// toggle error toast unless the message says sign-in or a provider
 /// was needed (`ACCESS_REQUIRED`).
 pub fn set_automatic(enabled: bool, done: Done<()>) {
     let Some(game) = with(|c| c.state.game.clone()) else {

@@ -40,7 +40,7 @@ fn analysis_state(analysis: &Analysis) -> CloudSaveState {
 }
 
 pub fn overview(ctx: &Ctx, game: &GameId) -> Result<Overview> {
-    ctx.assert_subscription()?;
+    ctx.assert_configured()?;
     let analysis = analyze::analyze(
         ctx,
         game,
@@ -184,7 +184,7 @@ fn describe_unregistered(
 }
 
 pub fn file_details(ctx: &Ctx, game: &GameId) -> Result<FileDetails> {
-    ctx.assert_subscription()?;
+    ctx.assert_configured()?;
     let analysis = analyze::analyze(
         ctx,
         game,
