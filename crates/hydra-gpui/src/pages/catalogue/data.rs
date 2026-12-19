@@ -136,7 +136,7 @@ pub fn category_color(key: &str) -> Rgba {
         "releaseYear" => hsl(38.0, 0.5, 0.40),
         "platforms" => hsl(170.0, 0.5, 0.36),
         // the recompilations toggle and ProtonDB / Steam Deck
-        "recompilation" => gpui::rgb(0x3e62c0),
+        "recompilation" => gpui::rgb(0xe11d48),
         _ => gpui::rgb(0xf50057),
     }
 }

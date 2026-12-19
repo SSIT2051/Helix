@@ -1,4 +1,4 @@
-name: Release (Hydra)
+name: Release (Helix)
 
 # Ships the version in VERSION to the app's
 # updater: builds the shipping packages (build.yml), uploads them to the
@@ -65,7 +65,7 @@ permissions:
 jobs:
   check:
     name: Check the version
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -140,7 +140,7 @@ jobs:
   # Code-signs every program and library in the Windows zip that isn't signed
   # already or a public file (tools/package/sign-windows.ps1), and replaces
   # the zip's artifact with the signed one. Files signed for an earlier
-  # release come from the signing cache, so most releases sign Hydra Neo.exe
+  # release come from the signing cache, so most releases sign Helix.exe
   # only. A rerun finds the files signed and signs nothing.
   #
   # The eSigner secrets (ES_USERNAME, ES_PASSWORD, ES_CREDENTIAL_ID,
@@ -154,7 +154,7 @@ jobs:
   sign-windows:
     name: Sign the Windows zip
     needs: [check, build]
-    runs-on: blacksmith-4vcpu-windows-2025
+    runs-on: windows-2025
     timeout-minutes: 30
     environment: release
     permissions:
@@ -212,7 +212,7 @@ jobs:
         if: steps.settings.outputs.sign == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: hydra-release-windows-x64
+          name: helix-release-windows-x64
           path: ${{ runner.temp }}/windows
 
       - name: Test the signed-copy check
@@ -256,7 +256,7 @@ jobs:
         if: steps.settings.outputs.sign == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: hydra-release-windows-x64
+          name: helix-release-windows-x64
           overwrite: true
           retention-days: 2
           compression-level: 0
@@ -265,7 +265,7 @@ jobs:
   publish:
     name: Upload, sign and release
     needs: [check, build, sign-windows]
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     # the packages (~355 MB in 5.0.1) go up twice: bucket and GitHub release
     timeout-minutes: 30
     environment: release
@@ -300,7 +300,7 @@ jobs:
       - name: Download the packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: hydra-release-*
+          pattern: helix-release-*
           path: ${{ runner.temp }}/packages
           merge-multiple: true
 
@@ -308,8 +308,8 @@ jobs:
         run: |
           shopt -s nullglob
           files=("$RUNNER_TEMP"/packages/*)
-          for kind in zip AppImage deb; do
-            if ! printf '%s\n' "${files[@]}" | grep -q "Hydra-Neo-$VERSION-.*\.$kind\$"; then
+          for kind in zip dmg AppImage deb rpm; do
+            if ! printf '%s\n' "${files[@]}" | grep -q "Helix-$VERSION-.*\.$kind\$"; then
               echo "::error::no $VERSION .$kind package"
               exit 1
             fi
@@ -396,7 +396,7 @@ jobs:
           fi
           # Never "Latest": the Electron app's updater (electron-updater's
           # GitHub provider) takes this repository's latest release and reads
-          # its latest.yml, which these releases don't have. Hydra finds its
+          # its latest.yml, which these releases don't have. Helix finds its
           # releases through hydra-api's GET /neo/releases instead.
           flags=(--latest=false)
           [ "$CHANNEL" = beta ] && flags+=(--prerelease)
@@ -404,15 +404,15 @@ jobs:
           # Windows zip signed), so their sha512 matches the manifest's
           gh release create "v$VERSION" manifest.json manifest.json.sig \
             "$RUNNER_TEMP"/packages/* \
-            --target "$GITHUB_SHA" --title "Hydra $VERSION" \
-            --notes "${SUMMARY:-Hydra $VERSION}" "${flags[@]}"
+            --target "$GITHUB_SHA" --title "Helix $VERSION" \
+            --notes "${SUMMARY:-Helix $VERSION}" "${flags[@]}"
 
       # they're in the builds bucket now; until here, a rerun needs them
       - name: Delete the package artifacts
         continue-on-error: true
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
-            --jq '.artifacts[] | select(.name | startswith("hydra-release-")) | .id' |
+            --jq '.artifacts[] | select(.name | startswith("helix-release-")) | .id' |
             while read -r id; do
               gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
             done

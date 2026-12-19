@@ -1500,7 +1500,7 @@ impl ChatWindow {
                 &ana.id,
                 3,
                 false,
-                "Check this out: https://hydralauncher.gg/ (the new site)",
+                "Check this out: https://helix-launcher.pages.dev/ (the new site)",
                 iso(now - DAY_MS),
             ),
             dto(&ana.id, 4, false, "😂😂", iso(now - DAY_MS + 30_000)),
@@ -1718,7 +1718,7 @@ impl ChatWindow {
                 value: title.to_lowercase(),
             };
             let (body, runs) = chat::render_markdown(
-                "Thanks! Try this:\n\n1. **Pause** the download\n2. Free some space on `D:`\n\nMore in [the guide](https://hydralauncher.gg).",
+                "Thanks! Try this:\n\n1. **Pause** the download\n2. Free some space on `D:`\n\nMore in [the guide](https://helix-launcher.pages.dev).",
             );
             support_messages.push(ChatMessageDto {
                 rich: Some(runs),
@@ -1731,7 +1731,7 @@ impl ChatWindow {
                     name: "hydra-logs.zip".into(),
                     content_type: "application/zip".into(),
                     size: Some(184_320),
-                    url: Some("https://hydralauncher.gg".into()),
+                    url: Some("https://helix-launcher.pages.dev".into()),
                 }]),
                 ..dto(
                     &support.id,
@@ -1747,7 +1747,7 @@ impl ChatWindow {
                     name: "extraction-fix.mp4".into(),
                     content_type: "video/mp4".into(),
                     size: Some(8_400_000),
-                    url: Some("https://hydralauncher.gg".into()),
+                    url: Some("https://helix-launcher.pages.dev".into()),
                 }]),
                 ..team(7, "", now - 420_000)
             });
@@ -1766,12 +1766,12 @@ impl ChatWindow {
                     chat::ChatArticle {
                         title: "Downloads stop at 99%".into(),
                         description: "What extraction errors mean and how to fix them.".into(),
-                        link: "https://hydralauncher.gg".into(),
+                        link: "https://helix-launcher.pages.dev".into(),
                     },
                     chat::ChatArticle {
                         title: "Free space Hydra needs".into(),
                         description: "Room for the download and the extracted game.".into(),
-                        link: "https://hydralauncher.gg".into(),
+                        link: "https://helix-launcher.pages.dev".into(),
                     },
                 ]),
                 "These might help:",
@@ -1789,7 +1789,7 @@ impl ChatWindow {
                     actions: vec![
                         chat::ChatCardAction {
                             text: "Read how".into(),
-                            link: Some("https://hydralauncher.gg".into()),
+                            link: Some("https://helix-launcher.pages.dev".into()),
                         },
                         chat::ChatCardAction {
                             text: "Talk to someone".into(),

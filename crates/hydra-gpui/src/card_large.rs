@@ -497,7 +497,7 @@ pub fn card_large(
                         svg()
                             .path(icon("trophy-14"))
                             .size(px(14.))
-                            .text_color(hex(theme::BRAND_TEAL))
+                            .text_color(hex(theme::BRAND_RED))
                             .into_any_element()
                     } else {
                         div()

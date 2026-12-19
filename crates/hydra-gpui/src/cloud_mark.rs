@@ -1,11 +1,9 @@
-//! Hydra Cloud's title bar mark: the Hydra logo filled with the cloud colors
-//! of the installer's background video (hydralauncher/hydra-installer,
-//! `assets/hydra-clouds-2.mp4`). Five soft radial blobs drift over a teal
-//! base on slow loops of their own, and a faint teal glow sits around the
-//! mark (CSS `drop-shadow(0 0 2.88px rgba(28, 236, 221, .35))`).
+//! Helix Cloud's title bar mark: the Helix logo filled with the brand reds.
+//! Five soft radial blobs drift over a deep red base on slow loops of their
+//! own, and a faint red glow sits around the mark.
 //!
 //! GPUI's `svg()` tints the logo with one color, so the mark is drawn on the
-//! CPU into a small texture (34x31 px with the glow's margin, times the
+//! CPU into a small texture (34x34 px with the glow's margin, times the
 //! scale factor) and replaced 20 times a second. It only moves while the
 //! window is active, and holds still with reduced motion.
 
@@ -22,18 +20,18 @@ use image::RgbaImage;
 use crate::assets::icon;
 use crate::theme::white;
 
-/// The mark's box in the title bar (hydra-logo.svg is 55x49 units).
+/// The mark's box in the title bar (hydra-logo.svg is 128x128 units).
 pub const MARK_W: f32 = 24.0;
-pub const MARK_H: f32 = MARK_W * 49.0 / 55.0;
+pub const MARK_H: f32 = MARK_W;
 const LOGO: &[u8] = include_bytes!("../assets/icons/hydra-logo.svg");
-const LOGO_W: f32 = 55.0;
+const LOGO_W: f32 = 128.0;
 /// The glow's blur radius is 12% of the mark's width; its sigma is half that.
 const GLOW_SIGMA: f32 = MARK_W * 0.12 / 2.0;
 /// Room for the glow on every side of the mark (3 sigma, rounded up).
 const PAD: f32 = 5.0;
-const GLOW_RGB: u32 = 0x1cecdd;
+const GLOW_RGB: u32 = 0xff3b5c;
 const GLOW_ALPHA: f32 = 0.35;
-const BASE_RGB: u32 = 0x018a85;
+const BASE_RGB: u32 = 0x8f0f2e;
 /// 20 fps: the fastest blob crosses about 5 px a second at 24 px.
 const FRAME: Duration = Duration::from_millis(50);
 
@@ -49,42 +47,42 @@ struct Blob {
     drift: [f32; 5],
 }
 
-/// Bottom to top: the video's deep teals, its cyans and its white highlight.
+/// Bottom to top: deep reds, the Helix red and a warm highlight.
 const BLOBS: [Blob; 5] = [
     Blob {
-        center: (10.0, 42.0),
-        radius: 22.0,
-        color: 0x00605e,
+        center: (25.0, 105.0),
+        radius: 55.0,
+        color: 0x4c0519,
         alpha: 1.0,
-        drift: [14.0, 9.0, 0.09, 0.07, 0.0],
+        drift: [35.0, 22.0, 0.09, 0.07, 0.0],
     },
     Blob {
-        center: (50.0, 44.0),
-        radius: 18.0,
-        color: 0x00736b,
+        center: (125.0, 110.0),
+        radius: 45.0,
+        color: 0x7f1d2e,
         alpha: 1.0,
-        drift: [16.0, 11.0, 0.07, 0.11, 1.7],
+        drift: [40.0, 28.0, 0.07, 0.11, 1.7],
     },
     Blob {
-        center: (42.0, 10.0),
-        radius: 20.0,
-        color: 0x1cecdd,
+        center: (105.0, 25.0),
+        radius: 50.0,
+        color: 0xff3b5c,
         alpha: 1.0,
-        drift: [15.0, 14.0, 0.12, 0.08, 3.1],
+        drift: [38.0, 35.0, 0.12, 0.08, 3.1],
     },
     Blob {
-        center: (18.0, 18.0),
-        radius: 14.0,
-        color: 0x67fcf7,
+        center: (45.0, 45.0),
+        radius: 35.0,
+        color: 0xff8a5c,
         alpha: 0.95,
-        drift: [18.0, 13.0, 0.08, 0.13, 4.4],
+        drift: [45.0, 33.0, 0.08, 0.13, 4.4],
     },
     Blob {
-        center: (30.0, 26.0),
-        radius: 9.0,
-        color: 0xe5fffe,
+        center: (75.0, 65.0),
+        radius: 22.0,
+        color: 0xffe4e6,
         alpha: 0.9,
-        drift: [13.0, 10.0, 0.15, 0.1, 2.2],
+        drift: [33.0, 25.0, 0.15, 0.1, 2.2],
     },
 ];
 

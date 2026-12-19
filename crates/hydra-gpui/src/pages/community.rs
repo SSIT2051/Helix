@@ -11,9 +11,9 @@ use gpui::{
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged, text_area};
 
-use crate::app::{self, tr, tr_count};
+use crate::app::{self, tr, tr_count, tr_or};
 use crate::components::input_viewport::area_viewport;
-use crate::components::text_field::{FieldTheme, text_field, text_state};
+use crate::components::text_field::{FieldTheme, password_field, text_field, text_state};
 use crate::components::{ButtonTheme, ScrollArea, button};
 use crate::services::community::{self, Comment, Post, Thread};
 use crate::theme::{self, hex, white};
@@ -24,6 +24,7 @@ enum View {
     List,
     Thread(String),
     Compose,
+    Account,
 }
 
 pub struct CommunityPage {
@@ -37,6 +38,11 @@ pub struct CommunityPage {
     compose_title: Entity<EditableTextState>,
     compose_body: Entity<EditableTextState>,
     comment: Entity<EditableTextState>,
+    account_username: Entity<EditableTextState>,
+    account_password: Entity<EditableTextState>,
+    account_email: Entity<EditableTextState>,
+    account_show_password: bool,
+    account_busy: bool,
     scroll: ScrollArea,
     _subs: Vec<Subscription>,
 }
@@ -49,6 +55,22 @@ fn signed_in() -> bool {
 
 fn token() -> Result<String, String> {
     hydra_helix_account::access_token(&app::db()).map_err(|error| error.to_string())
+}
+
+fn account_username() -> Option<String> {
+    hydra_helix_account::current(&app::db()).map(|session| session.username)
+}
+
+fn account_error(raw: &str) -> String {
+    let key = match raw {
+        "helix_username_taken" => "community.account_taken",
+        "helix_invalid_credentials" => "community.account_invalid",
+        "helix_username_invalid" => "community.account_username_invalid",
+        "helix_password_short" => "community.account_password_short",
+        "helix_account_required" => "community.account_required",
+        _ => "community.account_failed",
+    };
+    tr(key).to_string()
 }
 
 fn time_label(seconds: i64) -> String {
@@ -66,8 +88,18 @@ impl CommunityPage {
         let compose_title = text_state(cx);
         let compose_body = text_state(cx);
         let comment = text_state(cx);
+        let account_username = text_state(cx);
+        let account_password = text_state(cx);
+        let account_email = text_state(cx);
         let mut subs = Vec::new();
-        for field in [&compose_title, &compose_body, &comment] {
+        for field in [
+            &compose_title,
+            &compose_body,
+            &comment,
+            &account_username,
+            &account_password,
+            &account_email,
+        ] {
             subs.push(
                 cx.subscribe(field, |page: &mut Self, _, _: &TextChanged, cx| {
                     page.error = None;
@@ -86,6 +118,11 @@ impl CommunityPage {
             compose_title,
             compose_body,
             comment,
+            account_username,
+            account_password,
+            account_email,
+            account_show_password: false,
+            account_busy: false,
             scroll: ScrollArea::new(),
             _subs: subs,
         };
@@ -121,6 +158,86 @@ impl CommunityPage {
                         Ok(posts) => page.posts = posts,
                         Err(error) => page.error = Some(error),
                     }
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn open_account(&mut self, cx: &mut Context<Self>) {
+        self.view = View::Account;
+        self.error = None;
+        cx.notify();
+    }
+
+    fn submit_account(&mut self, create: bool, cx: &mut Context<Self>) {
+        if self.account_busy {
+            return;
+        }
+        let username = trim(self.account_username.read(cx).as_str(), 24);
+        let password = self.account_password.read(cx).as_str().to_string();
+        let email = trim(self.account_email.read(cx).as_str(), 160);
+        if username.is_empty() {
+            self.error = Some(tr("community.account_username_invalid").to_string());
+            cx.notify();
+            return;
+        }
+        if password.chars().count() < 8 {
+            self.error = Some(tr("community.account_password_short").to_string());
+            cx.notify();
+            return;
+        }
+        self.account_busy = true;
+        self.error = None;
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "community-account",
+            move || {
+                let db = app::db();
+                if create {
+                    hydra_helix_account::sign_up(
+                        &db,
+                        &username,
+                        &password,
+                        Some(email.as_str()).filter(|value| !value.is_empty()),
+                    )
+                } else {
+                    hydra_helix_account::sign_in(&db, &username, &password)
+                }
+                .map(|session| session.username)
+                .map_err(|error| error.to_string())
+            },
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.account_busy = false;
+                    match result {
+                        Ok(_) => {
+                            page.account_password
+                                .update(cx, |state, cx| state.emplace("", cx));
+                            page.view = View::List;
+                            page.load(cx);
+                        }
+                        Err(error) => page.error = Some(account_error(&error)),
+                    }
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn sign_out(&mut self, cx: &mut Context<Self>) {
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "community-sign-out",
+            || hydra_helix_account::sign_out(&app::db()),
+            move |_, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.account_password
+                        .update(cx, |state, cx| state.emplace("", cx));
+                    page.view = View::List;
+                    page.load(cx);
                     cx.notify();
                 });
             },
@@ -172,6 +289,7 @@ impl CommunityPage {
             return;
         }
         if !signed_in() {
+            self.view = View::Account;
             self.error = Some(tr("community.sign_in_required").to_string());
             cx.notify();
             return;
@@ -217,6 +335,7 @@ impl CommunityPage {
             return;
         }
         if !signed_in() {
+            self.view = View::Account;
             self.error = Some(tr("community.sign_in_required").to_string());
             cx.notify();
             return;
@@ -248,6 +367,7 @@ impl CommunityPage {
 
     fn vote(&mut self, kind: &'static str, id: String, value: i64, cx: &mut Context<Self>) {
         if !signed_in() {
+            self.view = View::Account;
             self.error = Some(tr("community.sign_in_required").to_string());
             cx.notify();
             return;
@@ -315,7 +435,7 @@ impl CommunityPage {
                     .rounded(px(6.))
                     .cursor_pointer()
                     .text_color(if up {
-                        hex(theme::BRAND_TEAL)
+                        hex(theme::BRAND_RED)
                     } else {
                         hex(theme::MUTED)
                     })
@@ -432,7 +552,7 @@ impl CommunityPage {
                                 d.child(
                                     div()
                                         .text_size(px(11.))
-                                        .text_color(hex(theme::BRAND_TEAL))
+                                        .text_color(hex(theme::BRAND_RED))
                                         .child(game),
                                 )
                             })
@@ -482,6 +602,24 @@ impl CommunityPage {
                 div()
                     .flex()
                     .gap(px(8.))
+                    .when(!signed_in(), |d| {
+                        d.child(
+                            button("community-sign-in", ButtonTheme::Primary)
+                                .label(tr_or("community.sign_in", "Sign in"))
+                                .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                                    page.open_account(cx)
+                                })),
+                        )
+                    })
+                    .when_some(account_username(), |d, username| {
+                        d.child(
+                            button("community-account-chip", ButtonTheme::Outline)
+                                .label(format!("@{username}"))
+                                .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                                    page.open_account(cx)
+                                })),
+                        )
+                    })
                     .child(
                         button("community-refresh", ButtonTheme::Outline)
                             .label(tr("community.refresh"))
@@ -606,12 +744,22 @@ impl CommunityPage {
             .when(!signed_in(), |d| {
                 d.child(
                     div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(12.))
                         .p(px(12.))
                         .rounded(px(8.))
                         .bg(white(0.06))
                         .text_size(px(12.))
                         .text_color(hex(theme::MUTED))
-                        .child(tr("community.sign_in_required")),
+                        .child(tr("community.sign_in_required"))
+                        .child(
+                            button("community-compose-sign-in", ButtonTheme::Primary)
+                                .small(true)
+                                .label(tr_or("community.sign_in", "Sign in"))
+                                .on_click(cx.listener(|page: &mut Self, _, _, cx| page.open_account(cx))),
+                        ),
                 )
             })
             .child(text_field(
@@ -634,6 +782,143 @@ impl CommunityPage {
                 ),
             )
             .into_any_element()
+    }
+
+    fn account(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let weak = cx.entity().downgrade();
+        let signed = account_username();
+        let password_len = self.account_password.read(cx).as_str().chars().count();
+        let mut card = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .p(px(20.))
+            .rounded(px(12.))
+            .border_1()
+            .border_color(white(0.09))
+            .bg(white(0.03));
+        if let Some(username) = signed {
+            card = card
+                .child(
+                    div()
+                        .text_size(px(20.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(hex(theme::BODY))
+                        .child(format!("@{username}")),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(hex(theme::MUTED))
+                        .child(tr("community.account_signed_in")),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(8.))
+                        .child(
+                            button("community-account-back", ButtonTheme::Outline)
+                                .label(tr("community.back"))
+                                .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                                    page.view = View::List;
+                                    page.error = None;
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            button("community-account-sign-out", ButtonTheme::Outline)
+                                .label(tr("community.account_sign_out"))
+                                .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                                    page.sign_out(cx)
+                                })),
+                        ),
+                );
+        } else {
+            card = card
+                .child(
+                    div()
+                        .text_size(px(20.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(hex(theme::BODY))
+                        .child(tr("community.account_title")),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(hex(theme::MUTED))
+                        .child(tr("community.account_intro")),
+                )
+                .child(
+                    div()
+                        .p(px(10.))
+                        .rounded(px(8.))
+                        .bg(white(0.05))
+                        .text_size(px(11.5))
+                        .text_color(hex(theme::MUTED))
+                        .child(tr("community.account_free_note")),
+                )
+                .child(text_field(
+                    "community-account-username",
+                    &self.account_username,
+                    tr("community.account_username"),
+                    FieldTheme::Dark,
+                ))
+                .child(password_field(
+                    "community-account-password",
+                    &self.account_password,
+                    password_len,
+                    self.account_show_password,
+                    tr("community.account_password"),
+                    FieldTheme::Dark,
+                    move |_, cx| {
+                        let _ = weak.update(cx, |page, cx| {
+                            page.account_show_password = !page.account_show_password;
+                            cx.notify();
+                        });
+                    },
+                ))
+                .child(text_field(
+                    "community-account-email",
+                    &self.account_email,
+                    tr("community.account_email"),
+                    FieldTheme::Dark,
+                ))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(8.))
+                        .child(
+                            button("community-account-back", ButtonTheme::Outline)
+                                .label(tr("community.back"))
+                                .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                                    page.view = View::List;
+                                    page.error = None;
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            button("community-account-sign-in", ButtonTheme::Primary)
+                                .disabled(self.account_busy)
+                                .label(if self.account_busy {
+                                    tr("community.account_working")
+                                } else {
+                                    tr("community.account_sign_in")
+                                })
+                                .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                                    page.submit_account(false, cx)
+                                })),
+                        )
+                        .child(
+                            button("community-account-create", ButtonTheme::Outline)
+                                .disabled(self.account_busy)
+                                .label(tr("community.account_create"))
+                                .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                                    page.submit_account(true, cx)
+                                })),
+                        ),
+                );
+        }
+        card.into_any_element()
     }
 
     fn thread_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -742,7 +1027,7 @@ impl CommunityPage {
                                 d.child(
                                     div()
                                         .text_size(px(12.))
-                                        .text_color(hex(theme::BRAND_TEAL))
+                                        .text_color(hex(theme::BRAND_RED))
                                         .child(game),
                                 )
                             })
@@ -766,6 +1051,27 @@ impl CommunityPage {
                     )),
             )
             .child(div().flex().flex_col().gap(px(8.)).children(comments))
+            .when(!signed_in(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(12.))
+                        .p(px(12.))
+                        .rounded(px(8.))
+                        .bg(white(0.06))
+                        .text_size(px(12.))
+                        .text_color(hex(theme::MUTED))
+                        .child(tr("community.sign_in_required"))
+                        .child(
+                            button("community-thread-sign-in", ButtonTheme::Primary)
+                                .small(true)
+                                .label(tr_or("community.sign_in", "Sign in"))
+                                .on_click(cx.listener(|page: &mut Self, _, _, cx| page.open_account(cx))),
+                        ),
+                )
+            })
             .child(
                 div()
                     .flex()
@@ -800,6 +1106,7 @@ impl Render for CommunityPage {
             View::List => self.list(cx),
             View::Compose => self.compose(cx),
             View::Thread(_) => self.thread_view(cx),
+            View::Account => self.account(cx),
         };
         let column = div()
             .w_full()

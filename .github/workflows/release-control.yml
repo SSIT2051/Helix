@@ -1,4 +1,4 @@
-name: Release control (Hydra)
+name: Release control (Helix)
 
 # Changes a published release's rollout without a new build: rewrites and
 # re-signs the manifest on its GitHub release (release.yml made it). The apps
@@ -43,7 +43,7 @@ permissions:
 jobs:
   control:
     name: ${{ inputs.action }} ${{ inputs.version }}
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: release
     env:

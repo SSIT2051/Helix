@@ -26,7 +26,15 @@ curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | sh
 
 The installer uses a GitHub release asset, then the newest successful CI build artifact (when `gh auth login` is set), then builds from source. It installs the binary as `helix` in `~/.local/bin`, with a `helix.desktop` entry, so an existing Hydra install keeps its own binary, data folder and `hydralauncher://` handler. The AppImage runs through FUSE when available and extracts itself otherwise.
 
-Helix data lives in `~/.config/helix-native` and its database is `helix-db`, separate from Hydra's. Windows users can use the zip from the Build workflow, or build with the instructions in [docs/development.md](docs/development.md). There are no official macOS packages yet, so macOS builds from source.
+| Platform | Package | Install |
+|---|---|---|
+| Linux | `.AppImage` | `chmod +x Helix-*.AppImage && ./Helix-*.AppImage` |
+| Debian / Ubuntu | `.deb` | `sudo apt install ./Helix-*.deb` |
+| Fedora / RHEL | `.rpm` | `sudo dnf install ./Helix-*.rpm` |
+| Windows | `.zip` | extract `Helix-*-windows-x64.zip` and run `Helix.exe` |
+| macOS 13+ (Apple silicon / Intel) | `.dmg` | open `Helix-*-macos-*.dmg` and drag Helix to Applications |
+
+Helix data lives in `~/.config/helix-native` and its database is `helix-db`, separate from Hydra's. Windows users can use the zip from the Build workflow, or build with the instructions in [docs/development.md](docs/development.md). macOS dmg builds are produced by the Build workflow for both arm64 and x86_64; they are ad-hoc signed unless `CODESIGN_IDENTITY` and `NOTARY_PROFILE` are set.
 
 ## Features
 
@@ -69,7 +77,7 @@ Helix data lives in `~/.config/helix-native` and its database is `helix-db`, sep
 - Save your game progress to a folder, WebDAV, Google Drive, OneDrive or Dropbox that you control, with automatic sync and conflict resolution
 - Cloud saves for emulator games, memory cards included
 - No subscription and no paywall
-- Bring your own Google Drive, Dropbox, OneDrive, S3, Nextcloud, Synology or NAS, or use the optional free Helix Cloud
+- Bring your own Google Drive, Dropbox, OneDrive, Nextcloud, Synology or NAS, or use the optional free Helix Cloud
 
 ### Social
 
@@ -83,8 +91,9 @@ Helix data lives in `~/.config/helix-native` and its database is `helix-db`, sep
 - Big Picture mode for controller-first play on the TV or a handheld
 - Decky Loader plugin for Steam Deck
 - Run Windows games on Linux through Proton and UMU, with per-game Proton versions, Wine prefixes, Winetricks, GameMode and MangoHud
-- Custom themes with a built-in editor and a theme store
+- Custom themes with a built-in editor and a theme store, plus the bundled Helix red brand theme
 - Available in more than 30 languages
+- A Fumadocs-style documentation site and a community forum that share the Helix account
 
 ## Cloud saves
 
@@ -100,6 +109,8 @@ Local, WebDAV and Google Drive/OneDrive/Dropbox storage is read and written dire
 WebDAV passwords and OAuth refresh tokens are sealed with the operating system's keyring through `hydra-safe-storage`; they are never written in plain text. Google Drive, OneDrive and Dropbox tokens stay in Helix's own database, not in a Helix account. The Helix Cloud account password is never stored: the launcher keeps only the refresh token, sealed the same way.
 
 Helix works without an account. A local profile covers the library, downloads and local/WebDAV/native cloud saves. Signing in is optional and only needed for Helix Cloud or community features such as reviews, friends and leaderboards.
+
+To run the optional Helix Cloud backend yourself, set `HELIX_SUPABASE_URL` and `HELIX_SUPABASE_ANON_KEY` to your own Supabase project (with the storage bucket and migrations in `supabase/` applied). The launcher then uses that project for account auth and save storage; the built-in public project is only the default.
 
 ### OAuth app credentials
 
@@ -122,7 +133,7 @@ A site root is crawled across the same domain, using `sitemap.xml` when the site
 
 The crawler picks a resource profile from the CPU count: one worker on low-end machines, up to four on a desktop. **Low-power indexing** forces the light profile. Requests are spaced with jitter, responses over the profile's body limit are skipped, and `429`/`503` responses back off before retrying. **Ignore robots.txt** is an opt-in for sites you own. Local sources refresh daily in the background at startup (and when Settings is opened); **Sync** forces a refresh now.
 
-If a site advertises its Hydra source JSON with a `link rel="alternate" type="application/json"` or a `.json` link, Helix indexes that feed directly instead of crawling.
+If a site advertises its Helix source JSON with a `link rel="alternate" type="application/json"` or a `.json` link, Helix indexes that feed directly instead of crawling.
 
 A source feed is the same public JSON format the community already uses:
 

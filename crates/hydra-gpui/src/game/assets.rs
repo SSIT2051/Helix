@@ -1172,7 +1172,7 @@ fn tile_clicked(id: i64, cx: &mut App) {
 // ---------------------------------------------------------------- the view
 
 /// The preview box's checkerboard: 8px squares of white .1 over #0d0d0d,
-/// which a file dragged over turns into rgba(22, 177, 149, .1) (`active`
+/// which a file dragged over turns into rgba(255, 59, 92, .1) (`active`
 /// eases it).
 fn paint_checker(bounds: Bounds<Pixels>, active: f32, window: &mut Window) {
     window.paint_quad(
@@ -1499,10 +1499,10 @@ fn preview_box(snapshot: &Snapshot) -> AnyElement {
         .h(px(220.))
         .rounded(px(6.))
         .border_1()
-        .border_color(mix(white(0.04), hex(theme::BRAND_TEAL)))
+        .border_color(mix(white(0.04), hex(theme::BRAND_RED)))
         .when(a > 0.0, |d| {
             d.shadow(vec![
-                gpui::BoxShadow::new(px(0.), px(4.), theme::rgba8(22, 177, 149, 0.3 * a))
+                gpui::BoxShadow::new(px(0.), px(4.), theme::rgba8(255, 59, 92, 0.3 * a))
                     .blur_radius(px(12.)),
             ])
         })

@@ -469,7 +469,7 @@ mod unix_crash {
             libc::sigaltstack(&alt, std::ptr::null_mut());
             for signal in SIGNALS {
                 let mut action: libc::sigaction = std::mem::zeroed();
-                action.sa_sigaction = on_signal as usize;
+                action.sa_sigaction = on_signal as *const () as usize;
                 action.sa_flags = libc::SA_ONSTACK;
                 libc::sigemptyset(&mut action.sa_mask);
                 libc::sigaction(signal, &action, std::ptr::null_mut());

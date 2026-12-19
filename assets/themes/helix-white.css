@@ -1,0 +1,97 @@
+/* Helix White: the light half of the bundled brand pair. */
+body,
+.container,
+.container__content {
+  background-color: #fbfafb;
+  color: #1a1418;
+}
+
+.title-bar,
+.sidebar {
+  background-color: #ffffff;
+  border-color: rgba(26, 20, 24, 0.08);
+}
+
+.sidebar__menu-item,
+.sidebar__game,
+.sidebar__profile {
+  color: #4d454c;
+}
+
+.sidebar__menu-item:hover,
+.sidebar__game:hover {
+  background-color: rgba(255, 59, 92, 0.07);
+}
+
+.sidebar__menu-item--active,
+.sidebar__menu-item--active .sidebar__menu-item-button {
+  background-color: rgba(255, 59, 92, 0.12);
+  color: #1a1418;
+}
+
+.sidebar__menu-item--active .octicon,
+.sidebar__menu-item--active svg {
+  color: #e11d48;
+}
+
+.button.button--primary {
+  border-color: transparent;
+  background: linear-gradient(135deg, #ff8a5c, #ff3b5c 48%, #e11d48);
+  color: #ffffff;
+  box-shadow: 0 8px 22px rgba(255, 59, 92, 0.22);
+}
+
+.button.button--primary:hover {
+  background: linear-gradient(135deg, #ffb07a, #ff3b5c 52%, #c1123c);
+}
+
+.button.button--outline {
+  border-color: rgba(225, 29, 72, 0.28);
+  background-color: #ffffff;
+  color: #c1123c;
+}
+
+.button.button--outline:hover {
+  background-color: rgba(255, 59, 92, 0.07);
+}
+
+.button.button--dark {
+  background-color: #f2eef0;
+  color: #1a1418;
+}
+
+.button.button--danger {
+  background-color: #e11d48;
+  color: #ffffff;
+}
+
+a.link,
+.link,
+.content-link {
+  color: #c1123c;
+}
+
+.text-field-container,
+.text-field-container__text-field {
+  background-color: #ffffff;
+  color: #1a1418;
+}
+
+.text-field-container__text-field--focused {
+  border-color: #ff3b5c;
+  box-shadow: 0 0 0 3px rgba(255, 59, 92, 0.14);
+}
+
+.hero,
+.home__header,
+.settings__container,
+.modal,
+.card {
+  border-color: rgba(26, 20, 24, 0.1);
+  background-color: #ffffff;
+}
+
+.badge {
+  background-color: rgba(255, 59, 92, 0.12);
+  color: #c1123c;
+}

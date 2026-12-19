@@ -1,20 +1,20 @@
-# Release build of Hydra for Windows and its portable zip:
-#   Hydra-Neo-<version>-<commit>-windows-x64.zip
-#     Hydra\Hydra Neo.exe, the overlay hook DLL and Vulkan layer, the torrent bridge, the FFmpeg/dav1d DLLs,
+# Release build of Helix for Windows and its portable zip:
+#   Helix-<version>-<commit>-windows-x64.zip
+#     Helix\Helix.exe, the overlay hook DLL and Vulkan layer, the torrent bridge, the FFmpeg/dav1d DLLs,
 #     the Visual C++ runtime, 7-Zip and Legendary (when prepared) beside it. check-dlls.py fails the run
 #     when a program in it needs a DLL that neither the package nor Windows has.
 #
-# The sidecars sit beside the executable, where Hydra looks for them (paths
+# The sidecars sit beside the executable, where Helix looks for them (paths
 # below are in the repository): legendary\ (legendary/win32/x64:
 # legendary.exe, managed.py, managed-legendary.pyz, managed-native,
 # managed-runtime.json, python; with resources/legendary's LICENSE and
 # NOTICE.md), 7z.exe and 7z.dll (binaries/). licenses\ holds the third-party
 # license texts (NOTICE lists them); THIRD-PARTY-RUST.html in it comes from
 # cargo-about, which CI must have.
-# Left out on purpose: hydra-epic-process.exe/.json (Hydra stops Legendary's
+# Left out on purpose: hydra-epic-process.exe/.json (Helix stops Legendary's
 # process trees with a Job Object), windows.vbs (shortcuts go through
 # WScript.Shell directly), achievement.wav and the chat sound (inside the
-# executable). Hydra checks managed.py and the zipapp's hashes itself before it
+# executable). Helix checks managed.py and the zipapp's hashes itself before it
 # runs them.
 #
 # The executable carries no build-machine paths: every local prefix (the
@@ -128,13 +128,13 @@ $version = (Get-Content (Join-Path $repo "VERSION") -Raw).Trim()
 if (-not $version) { throw "no version in VERSION" }
 $commit = (& git -C $repo rev-parse --short HEAD 2>$null)
 $commit = if ($LASTEXITCODE -eq 0 -and $commit) { $commit.Trim() } else { "local" }
-$name = "Hydra-Neo-$version-$commit-windows-x64"
+$name = "Helix-$version-$commit-windows-x64"
 $stage = Join-Path $OutDir $name
-$app = Join-Path $stage "Hydra"
+$app = Join-Path $stage "Helix"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $app | Out-Null
 
-Copy-Item $exe (Join-Path $app "Hydra Neo.exe")
+Copy-Item $exe (Join-Path $app "Helix.exe")
 $overlayHook = Join-Path $TargetDir "$profileDir\hydra_overlay_hook.dll"
 if (-not (Test-Path $overlayHook)) { throw "no overlay hook at $overlayHook" }
 Copy-Item $overlayHook $app
@@ -151,7 +151,7 @@ Copy-Item (Join-Path $repo "crates\hydra-torrent\bridge\prebuilt\x64-windows-sta
 # FFmpeg, dav1d and what they link (vcpkg's runtime DLLs) are copied below,
 # with their licenses
 # The Visual C++ runtime, app-local: Windows doesn't have it until something
-# installs the redistributable, and nothing installs the zip (Hydra Neo.exe
+# installs the redistributable, and nothing installs the zip (Helix.exe
 # wouldn't start: "MSVCP140.dll was not found"). From the newest Visual
 # Studio, not System32: C++ built with a newer toolset than its runtime can crash.
 $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
@@ -163,7 +163,7 @@ if (-not $crt) { throw "no Visual C++ runtime in $vs\VC\Redist\MSVC\$redistVersi
 foreach ($dll in "msvcp140", "vcruntime140", "vcruntime140_1") { Copy-Item (Join-Path $crt.FullName "$dll.dll") $app }
 "Visual C++ runtime {0} from {1}" -f $redistVersion, $crt.FullName
 Copy-Item (Join-Path $repo "binaries\7z.exe"), (Join-Path $repo "binaries\7z.dll") $app
-# Hydra's license and notice (Apache 2.0, sections 4(a) and 4(d))
+# Helix's license and notice (Apache 2.0, sections 4(a) and 4(d))
 Copy-Item (Join-Path $repo "LICENSE"), (Join-Path $repo "NOTICE") $app
 # The third-party license texts, in licenses\ beside the executable (NOTICE
 # lists them). Legendary's are in legendary\ below.
@@ -214,13 +214,13 @@ foreach ($port in $ports.Keys) {
 }
 # FFmpeg's notice, like build-ffmpeg-linux.sh's. The license is the one this
 # build reports itself (libavutil's license string): only an LGPL build may
-# ship with Hydra.
+# ship with Helix.
 if (-not $ports.ContainsKey("ffmpeg")) { throw "no FFmpeg DLLs from vcpkg's ffmpeg port in $env:FFMPEG_DIR\bin" }
 $ffmpegVersion = $ports["ffmpeg"]
 $avutil = Get-ChildItem (Join-Path $env:FFMPEG_DIR "bin") -Filter "avutil-*.dll" | Select-Object -First 1
 $avutilText = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($avutil.FullName))
 $ffmpegLicense = [regex]::Match($avutilText, "libavutil license: (LGPL version (2\.1|3) or later)").Groups[1].Value
-if (-not $ffmpegLicense) { throw "the FFmpeg in $env:FFMPEG_DIR isn't licensed under the LGPL (a GPL or nonfree build?): Hydra can't ship it" }
+if (-not $ffmpegLicense) { throw "the FFmpeg in $env:FFMPEG_DIR isn't licensed under the LGPL (a GPL or nonfree build?): Helix can't ship it" }
 # the LGPL 3 is the GPL 3 plus extra permissions: ship both texts
 if ($ffmpegLicense -like "LGPL version 3*") { Copy-Item (Join-Path $repo "resources\umu\LICENSE") (Join-Path $licenses "GPL-3.0.txt") }
 $vcpkgRoot = Split-Path $installed -Parent
@@ -230,7 +230,7 @@ $ffmpegNotice = @(
   "FFmpeg $ffmpegVersion is distributed under the GNU $ffmpegLicense, built by vcpkg's ffmpeg port (its build scripts and patches: $portSource).",
   "Source: https://ffmpeg.org/releases/ffmpeg-$ffmpegVersion.tar.xz",
   "License texts: ffmpeg-copyright.txt; dav1d (BSD-2-Clause), which FFmpeg uses for AV1: dav1d-copyright.txt.",
-  "The FFmpeg DLLs beside Hydra Neo.exe ($($ffmpegDlls -join ', ')) are dynamically linked and may be replaced with compatible builds."
+  "The FFmpeg DLLs beside Helix.exe ($($ffmpegDlls -join ', ')) are dynamically linked and may be replaced with compatible builds."
 )
 [IO.File]::WriteAllText((Join-Path $licenses "FFmpeg-NOTICE.txt"), ($ffmpegNotice -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
 # the Rust crates' licenses (cargo-about with about.toml and about.hbs). CI

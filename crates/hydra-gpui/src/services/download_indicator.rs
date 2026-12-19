@@ -421,9 +421,9 @@ pub fn render_flyer(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
         let element = if f.spark {
             // the spark: the muted color with a glow
             base.rounded_full()
-                .bg(theme_muted())
+                .bg(theme_red())
                 .shadow(vec![
-                    gpui::BoxShadow::new(px(0.), px(0.), with_alpha(theme_muted(), 0.55))
+                    gpui::BoxShadow::new(px(0.), px(0.), with_alpha(theme_red(), 0.55))
                         .blur_radius(px(10.))
                         .spread_radius(px(2.)),
                 ])
@@ -471,7 +471,7 @@ pub fn render_flyer(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
     Some(div().absolute().inset_0().child(element).into_any_element())
 }
 
-fn theme_muted() -> gpui::Rgba {
+fn theme_red() -> gpui::Rgba {
     hex(crate::theme::MUTED)
 }
 

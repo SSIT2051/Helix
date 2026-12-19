@@ -52,7 +52,7 @@ use crate::pages::recompilation::markdown::{self, Block, Loaded, Look};
 use crate::theme::{self, Tween, black, hex, white};
 
 /// Where the releases come from (and their media paths are relative to).
-const SITE: &str = "https://hydralauncher.gg";
+const SITE: &str = "https://helix-launcher.pages.dev";
 /// The release last shown (its id).
 const SEEN_KEY: &str = "whatsNewSeenRelease";
 /// After the start, so the window doesn't race the app's own first frames.
@@ -448,7 +448,7 @@ fn is_video(src: &str) -> bool {
         .any(|ext| path.ends_with(ext))
 }
 
-/// "https://hydralauncher.gg/pt/changelog/4.4.1" -> "https://hydralauncher.gg/".
+/// "https://helix-launcher.pages.dev/pt/changelog/4.4.1" -> "https://helix-launcher.pages.dev/".
 fn origin_of(url: &str) -> String {
     url.find("://")
         .and_then(|i| url[i + 3..].find('/').map(|j| &url[..i + 3 + j]))

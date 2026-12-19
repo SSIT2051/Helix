@@ -46,10 +46,26 @@ const FONT_FALLBACKS: &[&str] = &[
 /// A design token's color. The active custom theme's text color stands in
 /// for [`BODY`] (a theme's `body { color }` reaches what inherits it).
 pub fn hex(rgb: u32) -> Rgba {
+    let (body, light) = OVERRIDES.with(|o| {
+        let o = o.borrow();
+        (o.body, o.light)
+    });
     if rgb == BODY
-        && let Some(body) = OVERRIDES.with(|o| o.borrow().body)
+        && let Some(body) = body
     {
         return body;
+    }
+    if light {
+        return match rgb {
+            BACKGROUND => gpui::rgb(0xf7f5f3),
+            DARK_BACKGROUND => gpui::rgb(0xffffff),
+            MUTED => gpui::rgb(0x3a3238),
+            BODY => body.unwrap_or_else(|| gpui::rgb(0x1a1418)),
+            SUBTLE => gpui::rgb(0x6b6269),
+            BRAND_RED => gpui::rgb(0xc1123c),
+            BRAND_RED_DEEP => gpui::rgb(0x9f1239),
+            _ => gpui::rgb(rgb),
+        };
     }
     gpui::rgb(rgb)
 }
@@ -58,6 +74,7 @@ pub fn hex(rgb: u32) -> Rgba {
 #[derive(Default)]
 struct Overrides {
     body: Option<Rgba>,
+    light: bool,
     font: Option<gpui::SharedString>,
 }
 
@@ -67,7 +84,17 @@ thread_local! {
 
 /// The custom theme's body text color and window font (None: the native ones).
 pub fn set_overrides(body: Option<Rgba>, font: Option<gpui::SharedString>) {
-    OVERRIDES.with(|o| *o.borrow_mut() = Overrides { body, font });
+    // A theme's body text is dark when its background is light, and vice versa.
+    let light = body.is_some_and(|c| {
+        0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue < 0.5
+    });
+    OVERRIDES.with(|o| {
+        *o.borrow_mut() = Overrides {
+            body,
+            light,
+            font,
+        }
+    });
 }
 
 /// `rgba(r, g, b, a)` as CSS writes it.
@@ -111,15 +138,17 @@ pub const BACKGROUND: u32 = 0x121212;
 pub const DARK_BACKGROUND: u32 = 0x0d0d0d;
 pub const MUTED: u32 = 0xf0f1f7;
 pub const BODY: u32 = 0xd0d1d7;
-pub const TEXT_SELECTION: u32 = 0x3e62c099;
+pub const TEXT_SELECTION: u32 = 0xff3b5c66;
 pub const HIDDEN_CARET: u32 = 0x00000000;
 pub const SUBTLE: u32 = 0x8e919b;
 pub const WARNING: u32 = 0xffc107;
-pub const BRAND_TEAL: u32 = 0x16b195;
+/// Helix red: primary actions, links and the mark.
+pub const BRAND_RED: u32 = 0xff3b5c;
 pub const ERROR: u32 = 0xe11d48;
 pub const DANGER: u32 = 0x801d1e;
 pub const SUCCESS: u32 = 0x1c9749;
-pub const BRAND_BLUE: u32 = 0x3e62c0;
+/// The deeper red behind gradients and pressed states.
+pub const BRAND_RED_DEEP: u32 = 0xe11d48;
 pub const DISABLED_OPACITY: f32 = 0.5;
 pub const ACTIVE_OPACITY: f32 = 0.7;
 

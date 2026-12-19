@@ -1464,7 +1464,7 @@ impl SupabaseStore {
         let object = format!("{}/{}", session.user_id, key.trim_start_matches('/'));
         let mut url = format!(
             "{}/storage/v1/object/{}/{}",
-            hydra_helix_account::SUPABASE_URL,
+            hydra_helix_account::supabase_url(),
             SUPABASE_BUCKET,
             encode_key(&object)
         );
@@ -1478,7 +1478,7 @@ impl SupabaseStore {
         Ok(self
             .client
             .request(method, url)
-            .header("apikey", hydra_helix_account::SUPABASE_ANON_KEY)
+            .header("apikey", hydra_helix_account::supabase_anon_key())
             .bearer_auth(token))
     }
 }

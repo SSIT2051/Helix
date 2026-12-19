@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | sh
 #
-# Order: GitHub release asset, then the newest successful Build (Hydra)
+# Order: GitHub release asset, then the newest successful Build (Helix)
 # artifact (needs `gh auth login`), then a source build.
 set -eu
 
@@ -48,7 +48,13 @@ install_deb() {
     src="$1"
     need dpkg-deb
     dpkg-deb -x "$src" "$APP_DIR"
-    ln -sf "$APP_DIR/opt/hydra-neo/hydra" "$BIN_DIR/helix"
+    if [ -x "$APP_DIR/opt/helix/hydra" ]; then
+        target="$APP_DIR/opt/helix/hydra"
+    else
+        target="$APP_DIR/opt/hydra-neo/hydra"
+    fi
+    [ -x "$target" ] || { echo "deb payload has no launcher binary" >&2; exit 1; }
+    ln -sf "$target" "$BIN_DIR/helix"
     say "installed $BIN_DIR/helix (deb payload)"
 }
 
@@ -87,7 +93,7 @@ if [ ! -x "$BIN_DIR/helix" ] && command -v gh >/dev/null 2>&1 && gh auth status 
     say "looking for the newest successful build artifact"
     run="$(gh run list --repo "$REPO" --workflow build.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)"
     if [ -n "$run" ]; then
-        name="hydra-linux-x86_64"
+        name="helix-linux-x86_64"
         if gh run download "$run" --repo "$REPO" --name "$name" --dir "$TMP/artifact" 2>/dev/null; then
             appimage="$(find "$TMP/artifact" -type f -name '*.AppImage' | head -1)"
             deb="$(find "$TMP/artifact" -type f -name '*.deb' | head -1)"

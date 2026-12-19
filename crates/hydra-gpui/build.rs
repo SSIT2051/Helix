@@ -97,15 +97,14 @@ fn windows_resource(manifest: &Path) {
         .collect();
     parts.resize(4, 0);
     let numeric = format!("{},{},{},{}", parts[0], parts[1], parts[2], parts[3]);
-    // CompanyName and LegalCopyright name the publisher the exe is signed as
-    // (tools/package/sign-windows.ps1), so the version info and the
-    // signature agree (LBX-1723). The file is UTF-8, for the copyright sign.
+    // CompanyName and LegalCopyright are the app's publisher metadata. The
+    // file is UTF-8, for the copyright sign.
     let rc = format!(
         r#"#pragma code_page(65001)
 1 ICON "{icon}"
 STRINGTABLE
 BEGIN
-  2 "Hydra"
+  2 "Helix"
 END
 1 VERSIONINFO
 FILEVERSION {numeric}
@@ -117,13 +116,13 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "HYDRA SOFTWARE LTDA"
-      VALUE "FileDescription", "Hydra"
+      VALUE "CompanyName", "Helix"
+      VALUE "FileDescription", "Helix"
       VALUE "FileVersion", "{version}"
-      VALUE "InternalName", "Hydra"
-      VALUE "LegalCopyright", "Copyright © HYDRA SOFTWARE LTDA"
-      VALUE "OriginalFilename", "Hydra Neo.exe"
-      VALUE "ProductName", "Hydra"
+      VALUE "InternalName", "Helix"
+      VALUE "LegalCopyright", "Copyright © Helix contributors"
+      VALUE "OriginalFilename", "Helix.exe"
+      VALUE "ProductName", "Helix"
       VALUE "ProductVersion", "{version}"
     END
   END

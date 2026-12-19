@@ -6,6 +6,19 @@ use serde_json::Value;
 
 pub const PROTOCOL: &str = "hydralauncher";
 
+/// Desktop files that may carry the scheme handler, in preference order.
+#[cfg(target_os = "linux")]
+const DESKTOP_FILES: [&str; 2] = ["helix.desktop", "hydralauncher.desktop"];
+
+#[cfg(target_os = "linux")]
+fn desktop_file_with_handler(dir: &std::path::Path) -> Option<&'static str> {
+    let handler = format!("x-scheme-handler/{PROTOCOL}");
+    DESKTOP_FILES.into_iter().find(|name| {
+        std::fs::read_to_string(dir.join("applications").join(name))
+            .is_ok_and(|text| text.contains(&handler))
+    })
+}
+
 /// Hosts that work without bringing the window up (a running app).
 const RUNNING_BACKGROUND_HOSTS: [&str; 2] = ["run", "screenshot"];
 /// Hosts that start the app without a window (a cold start).
@@ -265,12 +278,11 @@ pub fn register_protocol() {
             log::error!("Failed to register {PROTOCOL}://: {error}");
         }
     }
-    // Linux: the package installs hydralauncher.desktop with the MimeType;
-    // make it the scheme's default handler with xdg-settings.
+    // Linux: a package desktop file with the MimeType is the handler; make
+    // it the scheme's default with xdg-settings.
     #[cfg(target_os = "linux")]
     std::thread::spawn(|| {
         use std::process::{Command, Stdio};
-        const DESKTOP_FILE: &str = "hydralauncher.desktop";
         // XDG_DATA_HOME, then XDG_DATA_DIRS (a package installed it)
         let home = std::env::var_os("XDG_DATA_HOME")
             .map(std::path::PathBuf::from)
@@ -280,7 +292,7 @@ pub fn register_protocol() {
             .ok()
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-        let installed = home
+        let Some(desktop) = home
             .into_iter()
             .chain(
                 system
@@ -288,10 +300,10 @@ pub fn register_protocol() {
                     .filter(|p| !p.is_empty())
                     .map(std::path::PathBuf::from),
             )
-            .any(|dir| dir.join("applications").join(DESKTOP_FILE).exists());
-        if !installed {
+            .find_map(|dir| desktop_file_with_handler(&dir))
+        else {
             return;
-        }
+        };
         let current = hydra_core::process::command("xdg-settings")
             .args(["get", "default-url-scheme-handler", PROTOCOL])
             .stdin(Stdio::null())
@@ -299,11 +311,11 @@ pub fn register_protocol() {
             .output()
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
             .unwrap_or_default();
-        if current == DESKTOP_FILE {
+        if current == desktop {
             return;
         }
         let status = hydra_core::process::command("xdg-settings")
-            .args(["set", "default-url-scheme-handler", PROTOCOL, DESKTOP_FILE])
+            .args(["set", "default-url-scheme-handler", PROTOCOL, desktop])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

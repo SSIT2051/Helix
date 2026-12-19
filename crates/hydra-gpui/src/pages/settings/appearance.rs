@@ -65,6 +65,56 @@ impl SettingsPage {
         cx.notify();
     }
 
+    /// Installs (or reinstalls) a bundled Helix theme and makes it active.
+    fn install_bundled_theme(
+        &mut self,
+        name: &str,
+        code: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let db = app::db();
+        let existing = store::list(&db)
+            .into_iter()
+            .find(|theme| theme.name == name && !theme.is_store());
+        let mut theme = existing
+            .unwrap_or_else(|| store::new_custom_theme(name, Some("helix"), Some("Helix")));
+        theme.code = code.to_string();
+        theme.updated_at = store::now();
+        if let Err(error) = store::put(&db, &theme) {
+            log_error("Failed to install the bundled theme", error);
+            return;
+        }
+        if let Err(error) = store::activate(&db, &theme.id) {
+            log_error("Failed to activate the bundled theme", error);
+            return;
+        }
+        custom::apply_theme(store::get(&db, &theme.id), cx);
+        self.refresh_themes();
+        cx.notify();
+    }
+
+    fn install_helix_theme(&mut self, cx: &mut Context<Self>) {
+        self.install_bundled_theme(
+            "Helix Red",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../assets/themes/helix-red.css"
+            )),
+            cx,
+        );
+    }
+
+    fn install_helix_white_theme(&mut self, cx: &mut Context<Self>) {
+        self.install_bundled_theme(
+            "Helix White",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../assets/themes/helix-white.css"
+            )),
+            cx,
+        );
+    }
+
     fn unset_theme(&mut self, id: &str, cx: &mut Context<Self>) {
         custom::apply_theme(None, cx);
         if let Err(error) = store::deactivate(&app::db(), id) {
@@ -194,6 +244,22 @@ impl SettingsPage {
                         .on_click(|_, _, _| {
                             crate::services::checkout::open_external(store::STORE_URL)
                         }),
+                )
+                .child(
+                    button("themes-helix-red", ButtonTheme::Outline)
+                        .glyph("hydra-logo", 16.)
+                        .label(tr_or("settings.helix_red_theme", "Helix Red"))
+                        .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
+                            page.install_helix_theme(cx)
+                        })),
+                )
+                .child(
+                    button("themes-helix-white", ButtonTheme::Outline)
+                        .glyph("hydra-logo", 16.)
+                        .label(tr_or("settings.helix_white_theme", "Helix White"))
+                        .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
+                            page.install_helix_white_theme(cx)
+                        })),
                 )
                 .child(
                     button("themes-clear", ButtonTheme::Danger)

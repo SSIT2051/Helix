@@ -763,12 +763,12 @@ impl RichEditor {
             .rounded(px(4.))
             .border_1()
             .border_color(if active {
-                hex(theme::BRAND_BLUE)
+                hex(theme::BRAND_RED_DEEP)
             } else {
                 white(0.15)
             })
             .bg(if active {
-                hex(theme::BRAND_BLUE)
+                hex(theme::BRAND_RED_DEEP)
             } else {
                 white(0.0)
             })
@@ -849,7 +849,7 @@ impl RichEditor {
             .accepts_input(self.editable)
             .caret_color(theme::hsla(hex(0xdadbe1)))
             .caret_w(px(1.))
-            .selection_color(theme::hsla(gpui::rgba(0x3e62c099)))
+            .selection_color(theme::hsla(gpui::rgba(0xe11d4899)))
             .text_highlights(self.highlights())
             .w_full()
             .flex_none()

@@ -239,7 +239,7 @@ impl CataloguePage {
         let switch_on = pulse(p, 40.0, 44.0, 90.0, 96.0);
         let grid_on = pulse(p, 44.0, 52.0, 88.0, 96.0);
         let badge_on = pulse(p, 46.0, 54.0, 88.0, 96.0);
-        let blue = hex(theme::BRAND_BLUE);
+        let blue = hex(theme::BRAND_RED_DEEP);
         let at = |x: f32, y: f32| div().absolute().left(px(x)).top(px(y));
         // the stage's ::before: a 5.1px grid of 1px white dots at 4%
         let mut stage = div().relative().w(px(544.)).h(px(195.)).child(
@@ -264,8 +264,8 @@ impl CataloguePage {
                 .px(px(6.))
                 .rounded(px(4.))
                 .border_1()
-                .border_color(theme::rgba8(62, 98, 192, 0.6))
-                .bg(theme::rgba8(62, 98, 192, 0.14))
+                .border_color(theme::rgba8(255, 59, 92, 0.6))
+                .bg(theme::rgba8(255, 59, 92, 0.14))
                 .opacity(badge_on)
                 .flex()
                 .items_center()
@@ -285,7 +285,7 @@ impl CataloguePage {
             let (row, column) = (i / 3, i % 3);
             let port = column == row % 3;
             let border = if port {
-                mix(white(0.06), theme::rgba8(62, 98, 192, 0.85), grid_on)
+                mix(white(0.06), theme::rgba8(255, 59, 92, 0.85), grid_on)
             } else {
                 white(0.06)
             };

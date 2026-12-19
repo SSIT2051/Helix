@@ -752,7 +752,7 @@ pub fn card(
                         svg()
                             .path(icon("trophy-13"))
                             .size(px(13.))
-                            .text_color(hex(theme::BRAND_TEAL))
+                            .text_color(hex(theme::BRAND_RED))
                             .into_any_element()
                     } else {
                         div()

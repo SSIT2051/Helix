@@ -76,15 +76,15 @@ pub(super) fn profile_button(
             .bg(hex(theme::DANGER))
             .when(enabled, |d| d.hover(|s| s.bg(hex(0xb3203f)))),
         Kind::Cloud => base
-            .border_color(hex(0x3dd6e9))
+            .border_color(hex(0xff8a5c))
             .text_color(hex(0xffffff))
             .bg(linear_gradient(
                 133.,
-                linear_color_stop(hex(0x14b9bb), 0.),
-                linear_color_stop(hex(0x0a86d9), 1.),
+                linear_color_stop(hex(0xff8a5c), 0.),
+                linear_color_stop(hex(0xe11d48), 1.),
             ))
             .shadow(vec![
-                BoxShadow::new(px(0.), px(0.), theme::rgba8(0x1d, 0xeb, 0xe1, 0.17))
+                BoxShadow::new(px(0.), px(0.), theme::rgba8(0xff, 0x3b, 0x5c, 0.17))
                     .blur_radius(px(14.))
                     .inset(),
             ])
@@ -92,8 +92,8 @@ pub(super) fn profile_button(
                 d.hover(|s| {
                     s.bg(linear_gradient(
                         133.,
-                        linear_color_stop(hex(0x16cfd1), 0.),
-                        linear_color_stop(hex(0x0b96f3), 1.),
+                        linear_color_stop(hex(0xff4d5e), 0.),
+                        linear_color_stop(hex(0xc1123c), 1.),
                     ))
                 })
             }),

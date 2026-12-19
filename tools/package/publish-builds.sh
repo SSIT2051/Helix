@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Uploads the packages in a folder (the Windows zip, the Linux AppImage and
-# deb) to the builds bucket on Cloudflare R2 and posts their links to
+# Uploads the packages in a folder (the Windows zip and the Linux AppImage,
+# deb and rpm) to the builds bucket on Cloudflare R2 and posts their links to
 # Discord.
 #
 # Objects are named neo-<milliseconds>-<file>; the bucket's lifecycle rules
@@ -36,13 +36,13 @@ export AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED
 
 # anywhere under the folder: an artifact keeps its own folder layout
 shopt -s nullglob globstar
-files=("$dir"/**/*.zip "$dir"/**/*.AppImage "$dir"/**/*.deb)
+files=("$dir"/**/Helix-*-windows-x64.zip "$dir"/**/Helix-*.AppImage "$dir"/**/Helix-*.deb "$dir"/**/Helix-*.rpm)
 if [ ${#files[@]} -eq 0 ]; then
   echo "no packages in $dir" >&2
   exit 1
 fi
-# all three or none: a missing one means a packaging or artifact problem
-for kind in zip AppImage deb; do
+# all four or none: a missing one means a packaging or artifact problem
+for kind in zip AppImage deb rpm; do
   if ! printf '%s\n' "${files[@]}" | grep -q "\.$kind\$"; then
     echo "::error::no .$kind package in $dir"
     exit 1
@@ -73,20 +73,25 @@ payload=$(python3 - "$uploads" <<'PY'
 import json, os, re, sys
 
 flavor = os.environ.get("BUILD_FLAVOR") or "production"
-labels = {".zip": "Windows", ".AppImage": "Linux AppImage", ".deb": "Linux deb"}
+labels = {
+    ".zip": "Windows",
+    ".AppImage": "Linux AppImage",
+    ".deb": "Linux deb",
+    ".rpm": "Linux RPM",
+}
 fields, version = [], None
 for line in open(sys.argv[1], encoding="utf-8"):
     name, url = line.rstrip("\n").split("\t")
     label = next((v for k, v in labels.items() if name.endswith(k)), name)
     fields.append({"name": f"⬇️ {label}", "value": f"[{name}]({url})"})
-    # Hydra-Neo-<version>-<commit>-...
-    match = re.match(r"Hydra-Neo-([^-]+)-", name)
+    # Helix-<version>-<commit>-... or Helix-<version>-...
+    match = re.match(r"Helix-([^-]+)-", name)
     version = version or (match and match.group(1))
 commit = (os.environ.get("COMMIT") or "")[:9]
 print(json.dumps({
-    "username": "Hydra Builds",
+    "username": "Helix Builds",
     "embeds": [{
-        "title": f"🔥 Nova build do Hydra [{flavor.upper()}] (versão {version or '?'})",
+        "title": f"🔥 New Helix build [{flavor.upper()}] (version {version or '?'})",
         "url": os.environ.get("RUN_URL") or None,
         "description": f"{os.environ.get('BRANCH_NAME', '')} · {commit}",
         # green for production, blue otherwise

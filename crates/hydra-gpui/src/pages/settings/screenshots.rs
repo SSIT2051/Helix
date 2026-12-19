@@ -576,7 +576,7 @@ impl SettingsPage {
                 let (key, color) = if status.keyboard_backend == "unavailable" {
                     ("screenshots_input_unavailable", theme::WARNING)
                 } else if status.active {
-                    ("screenshots_input_active", theme::BRAND_TEAL)
+                    ("screenshots_input_active", theme::BRAND_RED)
                 } else {
                     ("screenshots_input_idle", theme::BODY)
                 };

@@ -1,6 +1,6 @@
 name: AUR package
 
-# Moves the AUR package hydra-launcher-bin to a stable release: renders
+# Moves the AUR package helix-launcher-bin to a stable release: renders
 # packaging/aur/PKGBUILD with the release's deb (the one its signed manifest
 # lists, in the builds bucket under neo/releases/<version>/), writes its
 # .SRCINFO and pushes both to the AUR. release.yml calls it after a stable
@@ -34,7 +34,7 @@ jobs:
   update:
     name: Update the AUR package
     if: github.ref == 'refs/heads/main'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     container: archlinux:base-devel@sha256:4ae23828f35c51930f5c86bb48832100e371907cd9762bd1a1ff5dcee6dae062
     timeout-minutes: 15
     environment: release
@@ -43,7 +43,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
       BUILDS_URL: ${{ secrets.BUILDS_URL }}
-      PACKAGE: hydra-launcher-bin
+      PACKAGE: helix-launcher-bin
     steps:
       - name: Check the settings
         id: settings
@@ -90,8 +90,7 @@ jobs:
           url=$(jq -r '[.artifacts[] | select(.platform == "linux" and .kind == "deb")] | if length == 1 then .[0].url else empty end' "$RUNNER_TEMP/manifest.json")
           sha512=$(jq -r '.artifacts[] | select(.platform == "linux" and .kind == "deb") | .sha512' "$RUNNER_TEMP/manifest.json")
           file=${url##*/}
-          # the PKGBUILD downloads from this address, so the manifest has to agree
-          if [ "$url" != "https://builds.hydralauncher.gg/neo/releases/$VERSION/$file" ] || ! [[ "$file" =~ ^[A-Za-z0-9._-]+\.deb$ ]]; then
+          if ! [[ "$file" =~ ^[A-Za-z0-9._-]+\.deb$ ]]; then
             echo "::error::unexpected deb in the manifest: '$url'"
             exit 1
           fi

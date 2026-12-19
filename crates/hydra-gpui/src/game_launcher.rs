@@ -502,10 +502,10 @@ fn compose(cover: Option<&RgbaImage>, accent: Option<[f32; 3]>) -> RgbaImage {
         1.0,
     );
     blend(&mut out, &overlay);
-    // the glow: the accent's, else the brand teal
+    // the glow: the accent's, else the Helix red
     let color = accent
         .map(|a| darken(a, 0.3, 0.15))
-        .unwrap_or_else(|| rgba(22, 177, 149, 0.15));
+        .unwrap_or_else(|| rgba(255, 59, 92, 0.18));
     blend(&mut out, &glow(w, h, color));
     out
 }

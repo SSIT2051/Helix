@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Release build of Hydra for Linux:
-#   Hydra-Neo-<version>-<commit>-x86_64.AppImage   (linuxdeploy)
-#   Hydra-Neo-<version>-<commit>-amd64.deb         (dpkg-deb, dpkg-shlibdeps)
+# Release build of Helix for Linux:
+#   Helix-<version>-<commit>-x86_64.AppImage   (linuxdeploy)
+#   Helix-<version>-<commit>-amd64.deb         (dpkg-deb, dpkg-shlibdeps)
+#   Helix-<version>-<commit>-x86_64.rpm        (rpmbuild)
 #
-# Both carry the sidecars beside the executable, where Hydra looks for them
-# (current_exe's folder: usr/bin in the AppImage, /opt/hydra-neo in the deb);
+# All three carry the sidecars beside the executable, where Helix looks for them
+# (current_exe's folder: usr/bin in the AppImage, /opt/helix in the deb and rpm);
 # paths below are in the repository: libhydra_torrent_bridge.so,
 # libhydra_overlay_vulkan.so, umu-run, 7zzs, legendary/ (legendary/linux/x64
 # with resources/legendary's LICENSE and NOTICE.md) and epic/
@@ -22,14 +23,14 @@
 #
 # The desktop's own GTK/WebKitGTK/GL/audio stack stays on the system
 # (WebKit's helper processes and the GL drivers must match the host). The
-# AppImage bundles FFmpeg, dav1d and the rest (linuxdeploy); the deb carries
-# FFmpeg privately and declares the remaining system libraries. Both need
-# the build machine's glibc or newer.
+# AppImage bundles FFmpeg, dav1d and the rest (linuxdeploy); the deb and rpm
+# carry FFmpeg privately and declare the remaining system libraries. All
+# three need the build machine's glibc or newer.
 #
 # Needs what README.md lists ("Building on Linux"), HYDRA_FFMPEG_PREFIX from
 # build-ffmpeg-linux.sh, Python 3, linuxdeploy for the AppImage
 # (set LINUXDEPLOY to its AppImage, or have linuxdeploy on PATH; this script
-# doesn't fetch it) and dpkg-dev for the deb. Legendary comes from
+# doesn't fetch it), dpkg-dev for the deb and rpm-build for the rpm. Legendary comes from
 # legendary/linux/x64, which tools/package/prepare-legendary.py downloads and
 # verifies first (the pinned Legendary, python-build-standalone and Debian's
 # libc6; --skip-legendary packages what is already there), and the prerequisite runner from
@@ -41,7 +42,7 @@
 # each is skipped with a warning when missing.
 #
 # Usage: tools/package/package-linux.sh [--out <dir>] [--target <dir>]
-#          [--skip-build] [--skip-vulkan-layer] [--skip-legendary] [--debug] [--formats appimage,deb]
+#          [--skip-build] [--skip-vulkan-layer] [--skip-legendary] [--debug] [--formats appimage,deb,rpm]
 #          [--deb-level <0-9>] [--licenses-html <path>]
 #   --debug packages target/debug/hydra (build or not): for checking the
 #   packaging itself, never for sharing.
@@ -55,7 +56,7 @@ SKIP_BUILD=0
 SKIP_VULKAN_LAYER=0
 SKIP_LEGENDARY=0
 PROFILE=release
-FORMATS=appimage,deb
+FORMATS=appimage,deb,rpm
 DEB_LEVEL=9
 LICENSES_HTML=""
 LAYER_TARGET=x86_64-unknown-linux-gnu
@@ -105,8 +106,13 @@ for lib in "${ffmpeg_libs[@]}"; do
     exit 1
   }
 done
-mkdir -p "$OUT" "$TARGET"
+mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
+case "$TARGET" in
+  /*) ;;
+  *) TARGET="$REPO/$TARGET" ;;
+esac
+mkdir -p "$TARGET"
 TARGET=$(cd "$TARGET" && pwd)
 
 if want appimage; then
@@ -120,6 +126,9 @@ if want deb; then
   for tool in dpkg-deb dpkg-shlibdeps patchelf; do
     command -v "$tool" >/dev/null || { echo "$tool not found (dpkg-dev, patchelf)" >&2; exit 1; }
   done
+fi
+if want rpm; then
+  command -v rpmbuild >/dev/null || { echo "rpmbuild not found (install rpm-build)" >&2; exit 1; }
 fi
 
 HOME_DIR=${HOME:?}
@@ -166,7 +175,7 @@ bash "$HERE/check-glibc.sh" "$LAYER" "$LAYER_GLIBC"
 VERSION=$(tr -d '[:space:]' < "$REPO/VERSION")
 [ -n "$VERSION" ] || { echo "no version in $REPO/VERSION" >&2; exit 1; }
 COMMIT=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo local)
-NAME="Hydra-Neo-$VERSION-$COMMIT"
+NAME="Helix-$VERSION-$COMMIT"
 WORK="$OUT/$NAME"
 rm -rf "$WORK"
 mkdir -p "$WORK"
@@ -223,7 +232,7 @@ for lib in "${ffmpeg_libs[@]}"; do
 done
 executables=(hydra umu-run 7zzs)
 # Legendary and the Epic prerequisite runner, in legendary/ and epic/ beside
-# the executable, where Hydra looks for them
+# the executable, where Helix looks for them
 if [ "$SKIP_LEGENDARY" = 0 ]; then
   python3 -I "$HERE/prepare-legendary.py" --platform linux --arch x64
 fi
@@ -267,13 +276,13 @@ DESKTOP_COMMENT="Game launcher"
 desktop_file() { # $1 = Exec command
   cat <<DESKTOP
 [Desktop Entry]
-Name=Hydra
+Name=Helix
 Comment=$DESKTOP_COMMENT
 Exec=$1 %U
 Terminal=false
 Type=Application
-Icon=hydra-neo
-StartupWMClass=hydra-neo
+Icon=helix
+StartupWMClass=helix
 MimeType=x-scheme-handler/hydralauncher;
 Categories=Game;
 DESKTOP
@@ -291,8 +300,8 @@ if want appimage; then
   mv "$APPDIR/usr/bin/libhydra_torrent_bridge.so" "$APPDIR/usr/lib/"
   mv "$APPDIR/usr/bin/lib/"* "$APPDIR/usr/lib/"
   rmdir "$APPDIR/usr/bin/lib"
-  desktop_file hydra > "$APPDIR/usr/share/applications/hydra-neo.desktop"
-  cp "$ICON" "$APPDIR/usr/share/icons/hicolor/256x256/apps/hydra-neo.png"
+  desktop_file hydra > "$APPDIR/usr/share/applications/helix.desktop"
+  cp "$ICON" "$APPDIR/usr/share/icons/hicolor/256x256/apps/helix.png"
 
   EXCLUDES=(
     "libgtk-3.so*" "libgdk-3.so*" "libwebkit2gtk-4.1.so*" "libjavascriptcoregtk-4.1.so*"
@@ -321,8 +330,8 @@ if want appimage; then
       --appdir "$APPDIR" \
       --executable "$APPDIR/usr/bin/hydra" \
       --library "$APPDIR/usr/lib/libhydra_torrent_bridge.so" \
-      --desktop-file "$APPDIR/usr/share/applications/hydra-neo.desktop" \
-      --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/hydra-neo.png" \
+      --desktop-file "$APPDIR/usr/share/applications/helix.desktop" \
+      --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/helix.png" \
       "${args[@]}" \
       --output appimage
   )
@@ -338,22 +347,22 @@ fi
 # hicolor icon; its after-install script refreshes the desktop database.
 if want deb; then
   DEB_ROOT="$WORK/deb"
-  PREFIX=/opt/hydra-neo
+  PREFIX=/opt/helix
   mkdir -p "$DEB_ROOT/opt" "$DEB_ROOT/usr/bin" "$DEB_ROOT/usr/share/applications" \
     "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps" "$DEB_ROOT/DEBIAN"
   cp -a "$PAYLOAD" "$DEB_ROOT$PREFIX"
   # shellcheck disable=SC2016
   patchelf --set-rpath '$ORIGIN:$ORIGIN/lib' "$DEB_ROOT$PREFIX/hydra"
-  ln -s "$PREFIX/hydra" "$DEB_ROOT/usr/bin/hydra-neo"
-  desktop_file "$PREFIX/hydra" > "$DEB_ROOT/usr/share/applications/hydra-neo.desktop"
-  cp "$ICON" "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/hydra-neo.png"
-  chmod 644 "$DEB_ROOT/usr/share/applications/hydra-neo.desktop" \
-    "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/hydra-neo.png"
+  ln -s "$PREFIX/hydra" "$DEB_ROOT/usr/bin/helix"
+  desktop_file "$PREFIX/hydra" > "$DEB_ROOT/usr/share/applications/helix.desktop"
+  cp "$ICON" "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/helix.png"
+  chmod 644 "$DEB_ROOT/usr/share/applications/helix.desktop" \
+    "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/helix.png"
   find "$DEB_ROOT" -type d -exec chmod 755 {} +
 
   SHLIBS="$WORK/shlibdeps"
   mkdir -p "$SHLIBS/debian"
-  printf 'Source: hydra-neo\n\nPackage: hydra-neo\nArchitecture: amd64\n' > "$SHLIBS/debian/control"
+  printf 'Source: helix-launcher\n\nPackage: helix-launcher\nArchitecture: amd64\n' > "$SHLIBS/debian/control"
   shlib_args=(-e"$DEB_ROOT$PREFIX/hydra" -e"$DEB_ROOT$PREFIX/libhydra_torrent_bridge.so")
   for file in "$DEB_ROOT$PREFIX"/lib/*.so.*; do
     [ -L "$file" ] || shlib_args+=(-e"$file")
@@ -364,18 +373,18 @@ if want deb; then
   [ -n "$depends" ] || { cat "$WORK/shlibdeps.log" >&2; echo "dpkg-shlibdeps found no Depends" >&2; exit 1; }
   installed_size=$(du -sk --exclude=DEBIAN "$DEB_ROOT" | cut -f1)
   cat > "$DEB_ROOT/DEBIAN/control" <<CONTROL
-Package: hydra-neo
+Package: helix-launcher
 Version: $VERSION
 Architecture: amd64
-Maintainer: Los Broxas
+Maintainer: Helix maintainers <maintainers@helix.invalid>
 Installed-Size: $installed_size
 Depends: $depends
 Recommends: python3 (>= 3.10), xdg-utils
 Section: games
 Priority: optional
-Homepage: https://hydralauncher.gg
-Description: Hydra game launcher
- The native build of the Hydra launcher (Rust and GPUI).
+Homepage: https://github.com/SSIT2051/Helix
+Description: Helix game launcher
+ The native build of the Helix launcher (Rust and GPUI).
 CONTROL
   for script in postinst postrm; do
     cat > "$DEB_ROOT/DEBIAN/$script" <<'SCRIPT'
@@ -397,6 +406,87 @@ SCRIPT
   # xz at level $DEB_LEVEL (default 9; dpkg-deb's own default is 6)
   dpkg-deb --root-owner-group -Zxz -z"$DEB_LEVEL" --build "$DEB_ROOT" "$OUT/$DEB" >/dev/null
   results+=("$OUT/$DEB ($(du -m "$OUT/$DEB" | cut -f1) MB; Depends: $depends)")
+fi
+
+# ---- rpm -------------------------------------------------------------------
+# The RPM carries the same payload in /opt/helix. AutoReqProv stays off:
+# the private FFmpeg/bridge libraries in /opt must not turn into system
+# package requirements, so the system stack is listed explicitly.
+if want rpm; then
+  RPM_ROOT="$WORK/rpm"
+  mkdir -p "$RPM_ROOT"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
+  cat > "$RPM_ROOT/SPECS/helix.spec" <<SPEC
+Name:           helix-launcher
+Version:        $VERSION
+Release:        1%{?dist}
+Summary:        Helix game launcher (native)
+License:        LicenseRef-Apache-2.0-with-Commons-Clause
+URL:            https://github.com/SSIT2051/Helix
+AutoReqProv:    no
+Requires:       gtk3
+Requires:       webkit2gtk4.1
+Requires:       libsoup3
+Requires:       vulkan-loader
+Requires:       alsa-lib
+Requires:       pipewire-libs
+Requires:       mesa-libGL
+Requires:       fontconfig
+Requires:       freetype
+Requires:       openssl-libs
+Requires:       libxkbcommon
+Requires:       libX11
+Requires:       libxcb
+Requires:       wayland
+Requires:       dbus-libs
+Requires:       xdg-utils
+Requires:       python3 >= 3.10
+
+%description
+Helix is a free, open-source game launcher. This package carries the native
+Rust/GPUI build, its downloader sidecars and the private FFmpeg libraries.
+
+%install
+mkdir -p %{buildroot}/opt/helix %{buildroot}/usr/bin \
+  %{buildroot}/usr/share/applications \
+  %{buildroot}/usr/share/icons/hicolor/256x256/apps
+cp -a %{_sourcedir}/. %{buildroot}/opt/helix/
+patchelf --set-rpath '$ORIGIN:$ORIGIN/lib' %{buildroot}/opt/helix/hydra
+ln -s /opt/helix/hydra %{buildroot}/usr/bin/helix
+cp %{_sourcedir}/../helix.desktop %{buildroot}/usr/share/applications/helix.desktop
+cp %{_sourcedir}/../helix.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/helix.png
+
+%post
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database -q /usr/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+fi
+
+%postun
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database -q /usr/share/applications || true
+fi
+
+%files
+/opt/helix
+/usr/bin/helix
+/usr/share/applications/helix.desktop
+/usr/share/icons/hicolor/256x256/apps/helix.png
+
+%changelog
+* $(date -u '+%a %b %d %Y') Helix maintainers <maintainers@helix.invalid> - $VERSION-1
+- Native Helix build packaged from tools/package/package-linux.sh.
+SPEC
+  # the spec's %install copies these from the payload's parent
+  desktop_file /opt/helix/hydra > "$WORK/helix.desktop"
+  cp "$ICON" "$WORK/helix.png"
+  rpmbuild -bb --define "_topdir $RPM_ROOT" --define "_sourcedir $PAYLOAD" \
+    --define "debug_package %{nil}" "$RPM_ROOT/SPECS/helix.spec"
+  RPM=$(find "$RPM_ROOT/RPMS" -name '*.rpm' -type f | head -1)
+  [ -n "$RPM" ] || { echo "rpmbuild produced no RPM" >&2; exit 1; }
+  cp "$RPM" "$OUT/$NAME-x86_64.rpm"
+  results+=("$OUT/$NAME-x86_64.rpm ($(du -m "$OUT/$NAME-x86_64.rpm" | cut -f1) MB)")
 fi
 
 printf '%s\n' "${results[@]}"

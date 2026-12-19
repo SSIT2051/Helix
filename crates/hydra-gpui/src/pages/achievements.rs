@@ -41,7 +41,7 @@ use crate::ui_thread;
 #[path = "achievements_compare.rs"]
 mod compare;
 
-const BRAND_TEAL: u32 = 0x16b195;
+const BRAND_RED: u32 = 0xff3b5c;
 
 /// .achievements__toolbar on one row: 16px padding, the 40px field, the border.
 const TOOLBAR_HEIGHT: f32 = 40. + 32. + 1.;
@@ -837,7 +837,7 @@ impl AchievementsPage {
                                         svg()
                                             .path(icon("trophy-13"))
                                             .size(px(13.))
-                                            .text_color(hex(BRAND_TEAL)),
+                                            .text_color(hex(BRAND_RED)),
                                     )
                                 } else {
                                     // __stats__percentage
@@ -1537,7 +1537,7 @@ impl Render for AchievementsPage {
                                             .justify_end()
                                             .text_size(px(13.33))
                                             .text_color(if completed {
-                                                hex(BRAND_TEAL)
+                                                hex(BRAND_RED)
                                             } else {
                                                 hex(theme::BODY)
                                             })

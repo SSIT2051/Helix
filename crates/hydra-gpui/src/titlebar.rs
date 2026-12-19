@@ -719,7 +719,7 @@ impl Render for TitleBar {
                     ))
                     .selection_color(
                         apply::selection(slot::TITLE_BAR_SEARCH_INPUT)
-                            .unwrap_or(theme::hsla(hex(0x3e62c0))),
+                            .unwrap_or(theme::hsla(hex(0xe11d48))),
                     )
                     .caret_color(theme::hsla(hex(0xdadbe1)))
                     .caret_w(px(1.))

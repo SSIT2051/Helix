@@ -125,7 +125,7 @@ fn format_speed(speed: f64, in_megabytes: bool) -> String {
 
 fn chart_color(dominant: Option<[u8; 3]>) -> Rgba {
     let Some([r, g, b]) = dominant else {
-        return hex(0xffffff);
+        return hex(theme::BRAND_RED);
     };
     let [br, bg, bb] = CHART_BACKGROUND;
     let distance = ((r as f64 - br as f64).powi(2)
@@ -912,9 +912,9 @@ impl DownloadsPage {
                 if status.is_empty() {
                     d.child(
                         svg()
-                            .path(icon("download"))
+                            .path(icon("hydra-logo"))
                             .size(px(14.))
-                            .text_color(white(0.9)),
+                            .text_color(hex(theme::BRAND_RED)),
                     )
                     .child(size.clone())
                 } else {
@@ -983,7 +983,15 @@ impl DownloadsPage {
                     .h_full()
                     .w(relative(bar.clamp(0.0, 1.0)))
                     .rounded(px(4.))
-                    .bg(hex(theme::MUTED))
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(hex(theme::BRAND_RED), 0.),
+                        linear_color_stop(hex(theme::BRAND_RED_DEEP), 1.),
+                    ))
+                    .shadow(vec![
+                        gpui::BoxShadow::new(px(0.), px(0.), theme::rgba8(0xff, 0x3b, 0x5c, 0.35))
+                            .blur_radius(px(8.)),
+                    ])
                     .map(|d| {
                         crate::custom_theme::apply::surface(
                             d,

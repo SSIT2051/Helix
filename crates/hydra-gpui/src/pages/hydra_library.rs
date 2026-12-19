@@ -537,7 +537,7 @@ impl HydraLibraryPage {
                     .child(
                         div()
                             .text_size(px(11.))
-                            .text_color(hex(theme::BRAND_TEAL))
+                            .text_color(hex(theme::BRAND_RED))
                             .child(format!("{}/5", review.rating)),
                     )
                     .child(

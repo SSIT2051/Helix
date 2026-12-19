@@ -347,7 +347,7 @@ impl HomePage {
                     .top_0()
                     .bottom_0()
                     .w(px(6.))
-                    .bg(hex(theme::BRAND_BLUE)),
+                    .bg(hex(theme::BRAND_RED_DEEP)),
             )
             .child(
                 div()

@@ -108,7 +108,7 @@ impl Button {
     fn native_foreground(theme: ButtonTheme, disabled: bool) -> gpui::Rgba {
         match theme {
             ButtonTheme::Primary if disabled => rgba8(16, 16, 16, 0.3),
-            ButtonTheme::Primary => hex(0x000000),
+            ButtonTheme::Primary => hex(0xffffff),
             _ => hex(theme::MUTED),
         }
     }
@@ -279,15 +279,21 @@ impl Button {
                 }
             });
         let themed = match theme {
-            ButtonTheme::Primary => {
-                base.border_color(white(0.0))
-                    .bg(hex(theme::MUTED))
-                    .when(!disabled, |d| {
-                        d.hover(move |s| {
-                            apply::hover(s.bg(hex(0xdadbe1)), own_slot.unwrap_or_default())
-                        })
+            ButtonTheme::Primary => base
+                .border_color(white(0.0))
+                .bg(hex(theme::BRAND_RED))
+                .shadow(vec![
+                    gpui::BoxShadow::new(px(0.), px(0.), rgba8(0xff, 0x3b, 0x5c, 0.22))
+                        .blur_radius(px(14.)),
+                ])
+                .when(!disabled, |d| {
+                    d.hover(move |s| {
+                        apply::hover(
+                            s.bg(hex(theme::BRAND_RED_DEEP)),
+                            own_slot.unwrap_or_default(),
+                        )
                     })
-            }
+                }),
             ButtonTheme::Outline => base
                 .border_color(theme::border())
                 .bg(white(0.0))
@@ -307,15 +313,15 @@ impl Button {
             // linear-gradient(133deg, #14b9bb, #0a86d9), an inner glow and,
             // on hover, brightness(1.12) plus an outer glow.
             ButtonTheme::Cloud => base
-                .border_color(hex(0x3dd6e9))
+                .border_color(hex(0xff8a5c))
                 .bg(linear_gradient(
                     133.,
-                    linear_color_stop(hex(0x14b9bb), 0.),
-                    linear_color_stop(hex(0x0a86d9), 1.),
+                    linear_color_stop(hex(0xff8a5c), 0.),
+                    linear_color_stop(hex(0xe11d48), 1.),
                 ))
                 // the inner glow (14px, #1debe1 at .17)
                 .shadow(vec![
-                    gpui::BoxShadow::new(px(0.), px(0.), rgba8(0x1d, 0xeb, 0xe1, 0.17))
+                    gpui::BoxShadow::new(px(0.), px(0.), rgba8(0xff, 0x3b, 0x5c, 0.17))
                         .blur_radius(px(14.))
                         .inset(),
                 ])
@@ -325,14 +331,14 @@ impl Button {
                     d.hover(|s| {
                         s.bg(linear_gradient(
                             133.,
-                            linear_color_stop(hex(0x16cfd1), 0.),
-                            linear_color_stop(hex(0x0b96f3), 1.),
+                            linear_color_stop(hex(0xff4d5e), 0.),
+                            linear_color_stop(hex(0xc1123c), 1.),
                         ))
                         .shadow(vec![
-                            gpui::BoxShadow::new(px(0.), px(0.), rgba8(0x1d, 0xeb, 0xe1, 0.3))
+                            gpui::BoxShadow::new(px(0.), px(0.), rgba8(0xff, 0x3b, 0x5c, 0.3))
                                 .blur_radius(px(18.))
                                 .inset(),
-                            gpui::BoxShadow::new(px(0.), px(0.), rgba8(0x1d, 0xcc, 0xeb, 0.2))
+                            gpui::BoxShadow::new(px(0.), px(0.), rgba8(0xff, 0x8a, 0x5c, 0.2))
                                 .blur_radius(px(10.)),
                         ])
                     })

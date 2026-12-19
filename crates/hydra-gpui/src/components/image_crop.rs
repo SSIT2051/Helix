@@ -406,7 +406,7 @@ fn crop_icon_button(
         .items_center()
         .justify_center()
         .bg(if active {
-            theme::rgba8(22, 177, 149, 0.18)
+            theme::rgba8(255, 59, 92, 0.18)
         } else {
             white(0.0)
         })
@@ -416,7 +416,7 @@ fn crop_icon_button(
         .when(enabled, |d| {
             d.cursor_pointer().hover(move |s| {
                 s.bg(if active {
-                    theme::rgba8(22, 177, 149, 0.26)
+                    theme::rgba8(255, 59, 92, 0.26)
                 } else {
                     white(0.1)
                 })
@@ -424,7 +424,7 @@ fn crop_icon_button(
         })
         .when(!enabled, |d| d.opacity(theme::DISABLED_OPACITY))
         .child(svg().path(icon(glyph)).size(px(16.)).text_color(if active {
-            hex(theme::BRAND_TEAL)
+            hex(theme::BRAND_RED)
         } else {
             hex(theme::MUTED)
         }))
@@ -652,7 +652,7 @@ impl ImageCrop {
             window.request_animation_frame();
             crate::shell::animating();
         }
-        let teal = hex(theme::BRAND_TEAL);
+        let accent = hex(theme::BRAND_RED);
         let stage = div()
             .relative()
             .h(px(frame.1))
@@ -661,7 +661,7 @@ impl ImageCrop {
             .child(
                 div()
                     .id("crop-frame")
-                    // a tab stop whose arrows pan the picture, the teal
+                    // a tab stop whose arrows pan the picture, the accent
                     // border and ring on keyboard focus
                     .tab_index(0)
                     .relative()
@@ -673,10 +673,10 @@ impl ImageCrop {
                     .transitions(|t| t.border_color(millis(200).with_easing(ease)))
                     .hover(|s| s.border_color(white(0.16)))
                     .focus_visible(move |s| {
-                        s.border_color(teal).shadow(vec![
+                        s.border_color(accent).shadow(vec![
                             BoxShadow::new(px(0.), px(12.), black(0.45)).blur_radius(px(32.)),
                             gpui::BoxShadow {
-                                color: theme::rgba8(22, 177, 149, 0.35).into(),
+                                color: theme::rgba8(255, 59, 92, 0.35).into(),
                                 offset: gpui::point(px(0.), px(0.)),
                                 blur_radius: px(0.),
                                 spread_radius: px(3.),
@@ -947,7 +947,7 @@ impl ImageCrop {
                                                 // the thumb's ring on keyboard focus
                                                 if slider_visible {
                                                     shadows.push(gpui::BoxShadow {
-                                                        color: theme::rgba8(22, 177, 149, 0.4)
+                                                        color: theme::rgba8(255, 59, 92, 0.4)
                                                             .into(),
                                                         offset: gpui::point(px(0.), px(0.)),
                                                         blur_radius: px(0.),

@@ -2321,7 +2321,9 @@
     "cloud_save_oauth_client_id": "OAuth client ID (optional if this build includes one)",
     "cloud_save_oauth_client_secret": "OAuth client secret (optional)",
     "cloud_save_oauth_secret_saved": "OAuth client secret (leave blank to keep the saved one)",
-    "cloud_save_oauth_hint": "Create a desktop app in the provider’s developer console and paste its client ID. Redirect URI: Google http://127.0.0.1:53682/oauth2callback, OneDrive http://localhost:53683/oauth2callback, Dropbox http://localhost:53684/oauth2callback."
+    "cloud_save_oauth_hint": "Create a desktop app in the provider’s developer console and paste its client ID. Redirect URI: Google http://127.0.0.1:53682/oauth2callback, OneDrive http://localhost:53683/oauth2callback, Dropbox http://localhost:53684/oauth2callback.",
+    "helix_red_theme": "Helix Red",
+    "helix_white_theme": "Helix White"
   },
   "notifications": {
     "download_complete": "Download complete",
@@ -4110,11 +4112,29 @@
     "title_too_short": "Give the post a title of at least 3 characters.",
     "body_required": "Write something in the post.",
     "comment_required": "Write a comment first.",
-    "sign_in_required": "Sign in with a Helix account under Settings → Cloud save to post, vote or comment. Reading is open to everyone.",
+    "sign_in_required": "Sign in with a free Helix account to post, vote or comment. Reading is open to everyone.",
     "comments_one": "{{count}} comment",
     "comments_other": "{{count}} comments",
     "comments_title_one": "{{count}} comment",
-    "comments_title_other": "{{count}} comments"
+    "comments_title_other": "{{count}} comments",
+    "sign_in": "Sign in",
+    "account_title": "Sign in to Helix",
+    "account_intro": "Use a free Helix account. Reading stays open to everyone; an account only unlocks posting, comments and votes.",
+    "account_free_note": "This is a Helix account, not a Helix Cloud subscription. There is no payment step, and email is optional.",
+    "account_username": "Username",
+    "account_password": "Password (8 characters minimum)",
+    "account_email": "Email (optional)",
+    "account_sign_in": "Sign in",
+    "account_create": "Create account",
+    "account_working": "Working…",
+    "account_signed_in": "Signed in. You can post, comment and vote.",
+    "account_sign_out": "Sign out",
+    "account_taken": "That username is already taken. Try another one.",
+    "account_invalid": "The username or password is wrong.",
+    "account_username_invalid": "Use 3–24 lowercase letters, numbers or underscores for the username.",
+    "account_password_short": "Use a password of at least 8 characters.",
+    "account_required": "Sign in to continue.",
+    "account_failed": "Could not reach the Helix account service. Check your connection and try again."
   },
   "hydra_library": {
     "title": "Hydra Library",

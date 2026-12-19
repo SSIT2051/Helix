@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes, edits and signs a Hydra release manifest (hydra-update's
+"""Writes, edits and signs a Helix release manifest (hydra-update's
 releases.rs reads it through hydra-api's GET /neo/releases).
 
   manifest.py create --version 4.5.0 --channel stable --packages dist/ \
@@ -30,7 +30,7 @@ import urllib.parse
 SCHEMA = 1
 HASH_CHUNK_BYTES = 1 << 20
 
-# Package names from tools/package (Hydra-Neo-<version>-<commit>-<suffix>)
+# Package names from tools/package (Helix-<version>-<commit>-<suffix>)
 KINDS = [
     (re.compile(r"-windows-x64\.zip$"), ("windows", "x64", "zip")),
     (re.compile(r"-windows-arm64\.zip$"), ("windows", "arm64", "zip")),
@@ -38,6 +38,12 @@ KINDS = [
     (re.compile(r"-(aarch64|arm64)\.AppImage$"), ("linux", "arm64", "appimage")),
     (re.compile(r"-amd64\.deb$"), ("linux", "x64", "deb")),
     (re.compile(r"-arm64\.deb$"), ("linux", "arm64", "deb")),
+    (re.compile(r"-x86_64\.rpm$"), ("linux", "x64", "rpm")),
+    (re.compile(r"-(aarch64|arm64)\.rpm$"), ("linux", "arm64", "rpm")),
+    (re.compile(r"-macos-arm64\.dmg$"), ("macos", "arm64", "dmg")),
+    (re.compile(r"-macos-x86_64\.dmg$"), ("macos", "x64", "dmg")),
+    (re.compile(r"-macos-arm64\.zip$"), ("macos", "arm64", "zip")),
+    (re.compile(r"-macos-x86_64\.zip$"), ("macos", "x64", "zip")),
 ]
 
 SEMVER = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$")

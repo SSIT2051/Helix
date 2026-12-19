@@ -1324,15 +1324,6 @@ impl Sidebar {
                 cx,
             ))
             .child(entry(
-                "hydra-library",
-                glyph_el("bp-books", RouteName::HydraLibrary),
-                tr("sidebar.hydra_library"),
-                "/hydra-library",
-                RouteName::HydraLibrary,
-                0.0,
-                cx,
-            ))
-            .child(entry(
                 "community",
                 glyph_el("bp-chat-circle", RouteName::Community),
                 tr("sidebar.community"),

@@ -273,7 +273,7 @@ fn label(info: Option<&PluginInfo>) -> gpui::SharedString {
 }
 
 /// The Decky item, after the routes, while `~/homebrew` exists: the 135deg
-/// teal-to-blue wash (.2 / .1, .3 / .15 on hover, no transition: gradients
+/// red wash (.2 / .1, .3 / .15 on hover, no transition: gradients
 /// don't animate), the 16px Decky logo.
 pub fn sidebar_item(cx: &mut App) -> Option<AnyElement> {
     let entity = entity(cx)?;
@@ -292,8 +292,8 @@ pub fn sidebar_item(cx: &mut App) -> Option<AnyElement> {
     let wash = |a: f32, b: f32| {
         linear_gradient(
             135.,
-            linear_color_stop(theme::rgba8(22, 177, 149, a), 0.),
-            linear_color_stop(theme::rgba8(62, 98, 192, b), 1.),
+            linear_color_stop(theme::rgba8(255, 59, 92, a), 0.),
+            linear_color_stop(theme::rgba8(225, 29, 72, b), 1.),
         )
         .color_space(gpui::ColorSpace::Srgb)
     };

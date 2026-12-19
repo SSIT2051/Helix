@@ -12,7 +12,7 @@ CONFIGURE=(
 mkdir -p "$PREFIX"
 PREFIX=$(cd "$PREFIX" && pwd -P)
 MARKER="$PREFIX/.hydra-ffmpeg-managed"
-MARKER_CONTENT="Hydra Neo FFmpeg prefix v1"
+MARKER_CONTENT="Helix FFmpeg prefix v1"
 for path in src lib include share licenses .build-id .hydra-ffmpeg-managed; do
   if [ -L "$PREFIX/$path" ]; then
     echo "refusing FFmpeg prefix with symlink: $PREFIX/$path" >&2

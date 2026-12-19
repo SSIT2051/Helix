@@ -21,6 +21,23 @@ pub const SUPABASE_URL: &str = "https://juqofhvnnzhlewlhlkon.supabase.co";
 /// Publishable key. It is safe in a client; row-level security protects data.
 pub const SUPABASE_ANON_KEY: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp1cW9maHZubnpobGV3bGhsa29uIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDk3NjIsImV4cCI6MjExMzE4NTc2Mn0.6AYBXgDOUarUdFF0_oPH81hpEfseqKhJlDFft3l6K9k";
 
+fn env_value(key: &str) -> Option<String> {
+    std::env::var(key)
+        .ok()
+        .map(|value| value.trim().trim_end_matches('/').to_string())
+        .filter(|value| !value.is_empty())
+}
+
+/// The auth/storage project. A release build can point Helix Cloud at a
+/// self-hosted Supabase project without rebuilding the launcher.
+pub fn supabase_url() -> String {
+    env_value("HELIX_SUPABASE_URL").unwrap_or_else(|| SUPABASE_URL.to_string())
+}
+
+pub fn supabase_anon_key() -> String {
+    env_value("HELIX_SUPABASE_ANON_KEY").unwrap_or_else(|| SUPABASE_ANON_KEY.to_string())
+}
+
 /// `userPreferences.helixAccount`
 pub const PREFS_KEY: &str = "helixAccount";
 
@@ -169,8 +186,8 @@ fn auth_error(status: u16, body: &str) -> Error {
 fn post_json(path: &str, body: &Value, token: Option<&str>) -> Result<(u16, String)> {
     let client = client()?;
     let mut request = client
-        .post(format!("{SUPABASE_URL}{path}"))
-        .header("apikey", SUPABASE_ANON_KEY)
+        .post(format!("{}{path}", supabase_url()))
+        .header("apikey", supabase_anon_key())
         .json(body);
     if let Some(token) = token {
         request = request.bearer_auth(token);

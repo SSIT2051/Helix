@@ -1,10 +1,9 @@
 # Development
 
-Notes for the people working on Hydra: how to build, run, test and release
-it. The public build guide is at
-[hydralauncher.gg/docs](https://hydralauncher.gg/docs/building-from-source).
+Notes for the people working on Helix: how to build, run, test and release
+it. The public build guide is at [README](../README.md).
 
-Hydra is a game launcher: a Rust backend and a
+Helix is a game launcher: a Rust backend and a
 [GPUI CE](https://crates.io/crates/gpui-ce) UI, one codebase for Windows and
 Linux (macOS builds everything but the torrent bridge so far). It replaces
 the Electron app, keeps the same account and data, and uses a fraction of
@@ -12,7 +11,7 @@ the memory.
 
 The repository is one Cargo workspace: the crates, the assets and locales
 they embed, the sidecar binaries, the build tools and the docs. Beside it,
-[`web/`](../web/README.md) holds Hydra in the browser, a Vite + React app with
+[`web/`](../web/README.md) holds Helix in the browser, a Vite + React app with
 its own Node toolchain. Both apps draw the same interface and share the
 locale files.
 
@@ -80,19 +79,21 @@ cargo run -p hydra-gpui                                   # target/debug/hydra
 cargo run -p hydra-gpui -- --path /game/steam/1091500     # open a route
 cargo run -p hydra-gpui -- --locale pt-BR --size 1440x900
 tools/bundle.sh                                           # macOS .app (dev build)
-tools/package/package-linux.sh                            # release AppImage
+tools/package/package-linux.sh                            # release AppImage, deb and rpm
+tools/package/package-macos.sh                            # release dmg and app zip
 ```
 
-Windows: `tools/package/package-windows.ps1` (release zip). Both strip the
-build machine's paths and check the package for them.
+Windows: `tools/package/package-windows.ps1` (release zip). All package scripts
+strip the build machine's paths and check the package for them. Linux needs
+`rpmbuild` (`rpm` and `cpio`) for the RPM; macOS needs `hdiutil` and `ditto`.
 
 On Windows, `. tools/env-windows.ps1` first; `--features console` keeps a
 console for the logs.
 
-Games launched by Hydra can show achievement and screenshot cards inside the game.
+Games launched by Helix can show achievement and screenshot cards inside the game.
 Alt+H opens or closes the diagnostic panel without taking input from the game.
 The panel plots recent frame times and overlay draws per second.
-If the game cannot draw the overlay, Hydra uses its regular notification path.
+If the game cannot draw the overlay, Helix uses its regular notification path.
 The browser cannot access the game's local rendering surface.
 
 The in-game overlay is two libraries of its own: the DirectX hook DLL
@@ -100,18 +101,18 @@ The in-game overlay is two libraries of its own: the DirectX hook DLL
 Windows and Linux). Run `cargo build --workspace` once so
 `hydra_overlay_hook.dll`, `hydra_overlay_vulkan.dll` (`libhydra_overlay_vulkan.so`
 on Linux) sit beside `target/debug/hydra`; without them games launch without
-the overlay. Hydra copies the layer to a versioned folder of its data directory
+the overlay. Helix copies the layer to a versioned folder of its data directory
 (`%LOCALAPPDATA%\hydra-neo\overlay`, `~/.local/share/hydra-neo/overlay`) and
 registers it for the current user: `hydra_overlay.json` enables the layer when
-`HYDRA_OVERLAY=1` (set for games Hydra launches directly) or when `SteamAppId`
-matches a game Hydra is launching or tracking. `HYDRA_OVERLAY_DISABLE=1` turns
+`HYDRA_OVERLAY=1` (set for games Helix launches directly) or when `SteamAppId`
+matches a game Helix is launching or tracking. `HYDRA_OVERLAY_DISABLE=1` turns
 the layer off. To remove it, delete the `hydra_overlay.json` value under
 `HKCU\Software\Khronos\Vulkan\ImplicitLayers` (Windows) or
 `~/.local/share/vulkan/implicit_layer.d/hydra_overlay.json` (Linux). `tools/overlay-shaders.sh` regenerates the layer's SPIR-V from its GLSL.
 
 Big Picture on Windows uses SDL's controller drivers and mapping database.
 Set `SDL_GAMECONTROLLERCONFIG_FILE` to an SDL mapping file before launching
-Hydra to add or override mappings for a device.
+Helix to add or override mappings for a device.
 
 Arguments: `--path <route>`, `--locale <code>`, `--size WxH`, `--hidden`
 (no visible window, for scripted runs), `--quit-after <seconds>`.
@@ -157,14 +158,14 @@ the Python Software Foundation) and the unchanged public files in
 signing counts against the plan (240 a year), so signed copies are kept in
 the builds bucket under `neo/signing-cache/`, named by the hash of the
 unsigned file: a file that didn't change since an earlier release reuses
-its copy, and most releases sign `Hydra Neo.exe` only. The job stops before
+its copy, and most releases sign `Helix.exe` only. The job stops before
 signing more than 20 files. The eSigner secrets (`ES_*`) live in the
 `release` environment; without them the zip ships unsigned, with a
 warning. The environment takes runs from `main` only and asks for no
 approval. Per-commit packages stay unsigned.
 
 **AUR:** after a stable release, the Release workflow moves the AUR package
-`hydra-launcher-bin` to it (`.github/workflows/aur.yml`, from
+`helix-launcher-bin` to it (`.github/workflows/aur.yml`, from
 `packaging/aur/PKGBUILD`), in the `release` environment too. To retry, or
 to ship a PKGBUILD change for the same version, run **AUR package** by hand
 with the version: `pkgrel` goes up when only the PKGBUILD changed.
@@ -207,14 +208,14 @@ crates/hydra-core/            main-process logic (API client, library, achieveme
 crates/hydra-db/              local data in LevelDB (imports an Electron install's data)
 crates/hydra-i18n/            the locale files with i18next semantics
 crates/hydra-media/           image loader, video engine
-crates/hydra-store/           Steam store client, Hydra API artwork, Steam HTML
+crates/hydra-store/           Steam store client, launcher API artwork, Steam HTML
 crates/hydra-launch/          launching games, process watching
 crates/hydra-downloads/, hydra-torrent/, hydra-archive/, hydra-cloud-save/,
 hydra-emulators/, hydra-epic/, hydra-capture/
   (hydra-torrent/bridge/ is the C++ libtorrent bridge)
 assets/                       the locales (shared with web/), Big Picture's
                               locales and sounds, emulation and cloud gift art
-web/                          Hydra in the browser (Vite + React; web/README.md)
+web/                          Helix in the browser (Vite + React; web/README.md)
 resources/                    the app and tray icons, sounds, Legendary's and umu's notices
 about.toml, about.hbs         cargo-about's settings and template (the packages' Rust licenses)
 binaries/                     sidecars (see "Sidecars")
@@ -223,7 +224,7 @@ packaging/                    the Linux desktop file, the macOS icon
 tools/
   bundle.sh                   macOS .app bundle for local testing
   env-windows.ps1             Windows build environment (vcpkg, FFmpeg)
-  package/                    release packages (Windows zip, AppImage, deb)
+  package/                    release packages (Windows zip, AppImage, deb, rpm, macOS dmg)
   run-hidden.ps1, window-shot.ps1   hidden test runs and window captures (Windows)
 ```
 
