@@ -450,7 +450,7 @@ mkdir -p %{buildroot}/opt/helix %{buildroot}/usr/bin \
   %{buildroot}/usr/share/applications \
   %{buildroot}/usr/share/icons/hicolor/256x256/apps
 cp -a %{_sourcedir}/. %{buildroot}/opt/helix/
-patchelf --set-rpath '$ORIGIN:$ORIGIN/lib' %{buildroot}/opt/helix/hydra
+patchelf --set-rpath '\$ORIGIN:\$ORIGIN/lib' %{buildroot}/opt/helix/hydra
 ln -s /opt/helix/hydra %{buildroot}/usr/bin/helix
 cp %{_sourcedir}/../helix.desktop %{buildroot}/usr/share/applications/helix.desktop
 cp %{_sourcedir}/../helix.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/helix.png

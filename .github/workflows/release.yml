@@ -308,12 +308,17 @@ jobs:
         run: |
           shopt -s nullglob
           files=("$RUNNER_TEMP"/packages/*)
-          for kind in zip dmg AppImage deb rpm; do
+          # macOS is best-effort until gpui_ce_apple builds against the patched
+          # gpui-ce; Linux and Windows are the supported release targets.
+          for kind in zip AppImage deb rpm; do
             if ! printf '%s\n' "${files[@]}" | grep -q "Helix-$VERSION-.*\.$kind\$"; then
               echo "::error::no $VERSION .$kind package"
               exit 1
             fi
           done
+          if ! printf '%s\n' "${files[@]}" | grep -q "Helix-$VERSION-.*\.dmg\$"; then
+            echo "::warning::no $VERSION .dmg package: shipping without macOS"
+          fi
           ls -la "$RUNNER_TEMP/packages"
 
       - name: Write the signing key
