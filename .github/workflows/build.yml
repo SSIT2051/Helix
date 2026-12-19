@@ -587,7 +587,9 @@ jobs:
   macos:
     name: macOS dmg (${{ matrix.arch }})
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Release builds ship Linux and Windows until the Metal renderer compiles
+    # against the patched gpui-ce; normal builds still exercise macOS.
+    if: needs.changes.outputs.code == 'true' && inputs.full-release != true
     strategy:
       fail-fast: false
       matrix:
