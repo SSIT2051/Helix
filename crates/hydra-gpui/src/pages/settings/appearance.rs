@@ -66,18 +66,13 @@ impl SettingsPage {
     }
 
     /// Installs (or reinstalls) a bundled Helix theme and makes it active.
-    fn install_bundled_theme(
-        &mut self,
-        name: &str,
-        code: &str,
-        cx: &mut Context<Self>,
-    ) {
+    fn install_bundled_theme(&mut self, name: &str, code: &str, cx: &mut Context<Self>) {
         let db = app::db();
         let existing = store::list(&db)
             .into_iter()
             .find(|theme| theme.name == name && !theme.is_store());
-        let mut theme = existing
-            .unwrap_or_else(|| store::new_custom_theme(name, Some("helix"), Some("Helix")));
+        let mut theme =
+            existing.unwrap_or_else(|| store::new_custom_theme(name, Some("helix"), Some("Helix")));
         theme.code = code.to_string();
         theme.updated_at = store::now();
         if let Err(error) = store::put(&db, &theme) {

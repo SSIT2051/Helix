@@ -13,8 +13,13 @@ fn article_path(key: &str) -> Option<&'static str> {
         "seeding" => "sources#seeding",
         "peers-and-seeds" => "sources#peers-and-seeds",
         "steam-achievements" => "troubleshooting#steam-achievements",
-        "install-duckstation" | "install-pcsx2" | "install-rpcs3" | "install-retroarch"
-        | "install-ppsspp" | "install-dolphin" | "install-shadps4" => "getting-started#emulators",
+        "install-duckstation"
+        | "install-pcsx2"
+        | "install-rpcs3"
+        | "install-retroarch"
+        | "install-ppsspp"
+        | "install-dolphin"
+        | "install-shadps4" => "getting-started#emulators",
         "wii-saves" => "cloud-saves#wii-saves",
         "retroachievements-emulators" => "getting-started#emulators",
         "downloading-metadata" => "troubleshooting#metadata-does-not-load",

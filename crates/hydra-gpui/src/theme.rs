@@ -85,16 +85,8 @@ thread_local! {
 /// The custom theme's body text color and window font (None: the native ones).
 pub fn set_overrides(body: Option<Rgba>, font: Option<gpui::SharedString>) {
     // A theme's body text is dark when its background is light, and vice versa.
-    let light = body.is_some_and(|c| {
-        0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue < 0.5
-    });
-    OVERRIDES.with(|o| {
-        *o.borrow_mut() = Overrides {
-            body,
-            light,
-            font,
-        }
-    });
+    let light = body.is_some_and(|c| 0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue < 0.5);
+    OVERRIDES.with(|o| *o.borrow_mut() = Overrides { body, light, font });
 }
 
 /// `rgba(r, g, b, a)` as CSS writes it.

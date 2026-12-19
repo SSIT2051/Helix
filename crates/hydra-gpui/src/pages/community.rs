@@ -606,18 +606,18 @@ impl CommunityPage {
                         d.child(
                             button("community-sign-in", ButtonTheme::Primary)
                                 .label(tr_or("community.sign_in", "Sign in"))
-                                .on_click(cx.listener(|page: &mut Self, _, _, cx| {
-                                    page.open_account(cx)
-                                })),
+                                .on_click(
+                                    cx.listener(|page: &mut Self, _, _, cx| page.open_account(cx)),
+                                ),
                         )
                     })
                     .when_some(account_username(), |d, username| {
                         d.child(
                             button("community-account-chip", ButtonTheme::Outline)
                                 .label(format!("@{username}"))
-                                .on_click(cx.listener(|page: &mut Self, _, _, cx| {
-                                    page.open_account(cx)
-                                })),
+                                .on_click(
+                                    cx.listener(|page: &mut Self, _, _, cx| page.open_account(cx)),
+                                ),
                         )
                     })
                     .child(
@@ -758,7 +758,9 @@ impl CommunityPage {
                             button("community-compose-sign-in", ButtonTheme::Primary)
                                 .small(true)
                                 .label(tr_or("community.sign_in", "Sign in"))
-                                .on_click(cx.listener(|page: &mut Self, _, _, cx| page.open_account(cx))),
+                                .on_click(
+                                    cx.listener(|page: &mut Self, _, _, cx| page.open_account(cx)),
+                                ),
                         ),
                 )
             })
@@ -828,9 +830,9 @@ impl CommunityPage {
                         .child(
                             button("community-account-sign-out", ButtonTheme::Outline)
                                 .label(tr("community.account_sign_out"))
-                                .on_click(cx.listener(|page: &mut Self, _, _, cx| {
-                                    page.sign_out(cx)
-                                })),
+                                .on_click(
+                                    cx.listener(|page: &mut Self, _, _, cx| page.sign_out(cx)),
+                                ),
                         ),
                 );
         } else {
@@ -1068,7 +1070,9 @@ impl CommunityPage {
                             button("community-thread-sign-in", ButtonTheme::Primary)
                                 .small(true)
                                 .label(tr_or("community.sign_in", "Sign in"))
-                                .on_click(cx.listener(|page: &mut Self, _, _, cx| page.open_account(cx))),
+                                .on_click(
+                                    cx.listener(|page: &mut Self, _, _, cx| page.open_account(cx)),
+                                ),
                         ),
                 )
             })
