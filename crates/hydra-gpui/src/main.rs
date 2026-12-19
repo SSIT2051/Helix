@@ -784,7 +784,7 @@ fn main() {
     std::process::exit(0);
 }
 
-/// Hydra's icon (resources/hydra.png) at 128px, RGBA.
+/// Helix's icon (resources/hydra.png) at 128px, RGBA.
 fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
     static ICON: &[u8] = include_bytes!("../resources/hydra.png");
     let image = image::load_from_memory(ICON).ok()?;

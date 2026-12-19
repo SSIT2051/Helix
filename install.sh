@@ -66,9 +66,24 @@ install_binary() {
     say "installed $BIN_DIR/helix"
 }
 
+install_from_source() {
+    say "building the current main branch from source"
+    need git
+    need cargo
+    git clone --depth 1 "https://github.com/$REPO.git" "$TMP/src"
+    (cd "$TMP/src" && cargo build --release -p hydra-gpui)
+    install_binary "$TMP/src/target/release/hydra"
+}
+
+installed=0
+tag=""
+release_checked=0
+
 # 1. A GitHub release asset.
 say "checking GitHub releases for $REPO"
-if curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" -o "$TMP/release.json" 2>/dev/null; then
+if curl -fsSL -H 'Accept: application/vnd.github+json' \
+    "https://api.github.com/repos/$REPO/releases/latest" -o "$TMP/release.json" 2>/dev/null; then
+    release_checked=1
     tag="$(grep -o '"tag_name": *"[^"]*"' "$TMP/release.json" | head -1 | cut -d'"' -f4 || true)"
     [ -n "$tag" ] && say "latest release: $tag"
     urls="$(grep -o '"browser_download_url": *"[^"]*"' "$TMP/release.json" | cut -d'"' -f4 || true)"
@@ -84,12 +99,19 @@ if curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" -o "$TMP/rele
             *.AppImage) install_appimage "$TMP/package" ;;
             *.deb) install_deb "$TMP/package" ;;
         esac
+        installed=1
+    else
+        say "no Linux package in the latest release"
     fi
+else
+    say "could not read GitHub releases (the API may be rate-limited)"
 fi
 
 # 2. The newest successful CI build artifact. Artifacts need an authenticated
 #    gh client, so this is skipped when gh is missing or logged out.
-if [ ! -x "$BIN_DIR/helix" ] && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+if [ "$installed" -eq 0 ] &&
+    { [ ! -x "$BIN_DIR/helix" ] || [ "${HELIX_FROM_ARTIFACT:-0}" = 1 ]; } &&
+    command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
     say "looking for the newest successful build artifact"
     run="$(gh run list --repo "$REPO" --workflow build.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)"
     if [ -n "$run" ]; then
@@ -99,21 +121,20 @@ if [ ! -x "$BIN_DIR/helix" ] && command -v gh >/dev/null 2>&1 && gh auth status 
             deb="$(find "$TMP/artifact" -type f -name '*.deb' | head -1)"
             if [ -n "$appimage" ]; then
                 install_appimage "$appimage"
+                installed=1
             elif [ -n "$deb" ]; then
                 install_deb "$deb"
+                installed=1
             fi
         fi
     fi
 fi
 
-# 3. Build from source when there is no package yet.
-if [ ! -x "$BIN_DIR/helix" ]; then
-    say "no release or artifact found; building from source"
-    need git
-    need cargo
-    git clone --depth 1 "https://github.com/$REPO.git" "$TMP/src"
-    (cd "$TMP/src" && cargo build --release -p hydra-gpui)
-    install_binary "$TMP/src/target/release/hydra"
+# 3. Build from source when there is no package, or when explicitly requested.
+if [ "$installed" -eq 0 ] &&
+    { [ ! -x "$BIN_DIR/helix" ] || [ "${HELIX_FROM_SOURCE:-0}" = 1 ]; }; then
+    install_from_source
+    installed=1
 fi
 
 # A desktop entry named helix.desktop, not Hydra's. It deliberately does not
@@ -140,9 +161,19 @@ if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
 fi
 
-if [ -n "${tag:-}" ]; then
+if [ "$installed" -eq 1 ] && [ -n "${tag:-}" ]; then
     say "Helix $tag is installed. Run: $BIN_DIR/helix"
-else
+elif [ "$installed" -eq 1 ]; then
     say "Helix is installed. Run: $BIN_DIR/helix"
+else
+    say "Helix is already installed at $BIN_DIR/helix; no newer package was installed."
+    if [ "$release_checked" -eq 1 ] && [ -n "$tag" ]; then
+        say "The latest release ($tag) has no newer Linux package."
+    elif [ "$release_checked" -eq 1 ]; then
+        say "The latest release has no Linux package."
+    else
+        say "Could not check GitHub releases, so the installed version was left unchanged."
+    fi
+    say "To build the current main branch: curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | HELIX_FROM_SOURCE=1 sh"
 fi
 say "Data stays in ~/.config/helix-native; Hydra's data is untouched."
