@@ -849,7 +849,7 @@ impl RichEditor {
             .accepts_input(self.editable)
             .caret_color(theme::hsla(hex(0xdadbe1)))
             .caret_w(px(1.))
-            .selection_color(theme::hsla(gpui::rgba(0xe11d4899)))
+            .selection_color(theme::hsla(gpui::rgba(0xff1f1f99)))
             .text_highlights(self.highlights())
             .w_full()
             .flex_none()

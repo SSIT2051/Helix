@@ -81,7 +81,7 @@ pub fn render(label: &str) -> Option<Vec<u8>> {
     let font_size = if label.chars().count() > 1 { 16 } else { 20 };
     let svg = format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{SIZE}" height="{SIZE}">
-<circle cx="{center}" cy="{center}" r="{center}" fill="#e11d48"/>
+<circle cx="{center}" cy="{center}" r="{center}" fill="#ff1f1f"/>
 <text x="{center}" y="{center}" dy="0.35em" text-anchor="middle" font-family="Noto Sans" font-weight="700" font-size="{font_size}" fill="#ffffff">{label}</text>
 </svg>"##
     );

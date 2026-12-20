@@ -987,8 +987,14 @@ impl Sidebar {
         // the running game and the menu's chevron
         let session = crate::app::session(cx).read(cx);
         let signed_in = session.signed_in;
-        let profile_name: SharedString = if signed_in {
-            crate::app::collapse_spaces(&session.display_name).into()
+        let local_profile = session.has_local_profile;
+        let profile_name: SharedString = if signed_in || local_profile {
+            let name = crate::app::collapse_spaces(&session.display_name);
+            if name.is_empty() {
+                self.shared.tr("sidebar.local_profile")
+            } else {
+                name.into()
+            }
         } else {
             self.shared.tr("sidebar.sign_in")
         };
@@ -1099,7 +1105,7 @@ impl Sidebar {
                     )
                     .on_click(cx.listener(move |this: &mut Sidebar, _, _, cx| {
                         if !crate::app::session(cx).read(cx).signed_in {
-                            crate::services::auth::sign_in(cx);
+                            crate::services::auth_choice::open(cx);
                             return;
                         }
                         this.toggle_menu(!this.menu_open, cx);

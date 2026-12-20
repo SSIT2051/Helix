@@ -149,7 +149,7 @@ pub fn is_direct_file_uri(uri: &str) -> bool {
     if !matches!(url.scheme(), "http" | "https") {
         return false;
     }
-    const EXTENSIONS: [&str; 21] = [
+    const EXTENSIONS: [&str; 39] = [
         ".zip",
         ".rar",
         ".7z",
@@ -171,6 +171,24 @@ pub fn is_direct_file_uri(uri: &str) -> bool {
         ".part1.rar",
         ".zip.001",
         ".7z.001",
+        ".rom",
+        ".gba",
+        ".gbc",
+        ".gb",
+        ".nes",
+        ".sfc",
+        ".smc",
+        ".n64",
+        ".z64",
+        ".nds",
+        ".3ds",
+        ".cia",
+        ".wad",
+        ".chd",
+        ".cue",
+        ".appimage",
+        ".deb",
+        ".rpm",
     ];
     let path = url.path().to_ascii_lowercase();
     EXTENSIONS.iter().any(|extension| path.ends_with(extension))

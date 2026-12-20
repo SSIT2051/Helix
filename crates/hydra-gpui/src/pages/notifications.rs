@@ -918,7 +918,7 @@ impl NotificationsPage {
                         .w(px(3.))
                         .rounded_tl(px(8.))
                         .rounded_bl(px(8.))
-                        .bg(hex(0xff3b5c)),
+                        .bg(hex(0xff1f1f)),
                 )
             })
             .child(

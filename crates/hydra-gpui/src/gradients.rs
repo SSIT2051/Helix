@@ -137,8 +137,8 @@ pub fn platinum_layers() -> Vec<(f32, Vec<(Rgba, f32)>)> {
         (
             120.0,
             vec![
-                (rgba8(0xff, 0x3b, 0x5c, 0.0), 0.0),
-                (crate::theme::hex(0xff8a5c), 0.3),
+                (rgba8(0xff, 0x1f, 0x1f, 0.0), 0.0),
+                (crate::theme::hex(0xff6b6b), 0.3),
                 (red, 1.0),
             ],
         ),

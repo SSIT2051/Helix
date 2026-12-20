@@ -1538,6 +1538,9 @@ impl Render for Shell {
                     crate::overlay::window_layer(window, crate::overlay::priority::MODAL, feedback)
                 }),
             )
+            .children(crate::services::auth_choice::entity(cx).map(|choice| {
+                crate::overlay::window_layer(window, crate::overlay::priority::MODAL, choice)
+            }))
             .children(crate::components::content_report::entity(cx).map(|report| {
                 crate::overlay::window_layer(window, crate::overlay::priority::MODAL, report)
             }))

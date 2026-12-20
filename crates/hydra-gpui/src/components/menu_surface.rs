@@ -18,7 +18,7 @@
 //!   the orb out (90ms) and brings the icon back 40ms later. Every row keeps
 //!   one weight; a chosen label only brightens to #f0f1f7 with the orb's
 //!   timing.
-//! - Danger rows: #f2667f text (5.6:1 on the box), #e11d48 at 16% behind a
+//! - Danger rows: #ff6b6b text (5.6:1 on the box), #ff1f1f at 16% behind a
 //!   highlighted one. Disabled rows are at half opacity.
 //! - Muted rows (a secondary action under a group, the library's "Reset
 //!   custom order"): white 60% text and icon, at rest and highlighted (the
@@ -165,7 +165,7 @@ pub fn separator_color() -> Rgba {
 }
 
 pub fn danger() -> Rgba {
-    hex(0xf2667f)
+    hex(0xff6b6b)
 }
 
 fn danger_highlight() -> Rgba {

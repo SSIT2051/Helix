@@ -11,6 +11,7 @@ pub(crate) mod emulator_detail;
 mod emulator_setup;
 pub(crate) mod integrations;
 mod logic;
+mod profile;
 pub(crate) mod replacement;
 pub(crate) mod screenshots;
 mod sources;
@@ -53,6 +54,7 @@ const TRACKER_LINE_HEIGHT: f32 = 18.0;
 /// The categories in order (no Big Picture category).
 fn categories(cx: &gpui::App) -> Vec<(&'static str, SharedString, &'static str)> {
     let mut list = vec![
+        ("profile", tr("settings.local_profile"), ""),
         ("general", tr("settings.general"), ""),
         ("downloads", tr("settings.downloads"), ""),
         ("download_sources", tr("settings.download_sources"), ""),
@@ -78,6 +80,7 @@ fn categories(cx: &gpui::App) -> Vec<(&'static str, SharedString, &'static str)>
 
 fn category_icon(id: &str) -> &'static str {
     match id {
+        "profile" => "person",
         "general" => "gear",
         "downloads" => "download",
         "download_sources" => "link",
@@ -131,6 +134,7 @@ pub struct SettingsPage {
     volume_generation: u64,
     sources: Vec<Value>,
     cloud: cloud_save::State,
+    profile: profile::State,
     sources_loaded: bool,
     sources_due_checked: bool,
     sources_syncing: bool,
@@ -229,6 +233,7 @@ impl SettingsPage {
             volume_generation: 0,
             sources: Vec::new(),
             cloud: cloud_save::State::new(cx),
+            profile: profile::State::new(cx),
             sources_loaded: false,
             sources_due_checked: false,
             sources_syncing: false,
@@ -2137,6 +2142,7 @@ impl Render for SettingsPage {
             self.compat_left();
         }
         let panel = match self.category {
+            "profile" => Some(self.profile.panel(window, cx)),
             "general" => Some(self.general(window, cx)),
             "downloads" => Some(self.downloads(window, cx)),
             "notifications" => Some(self.notifications(window, cx)),

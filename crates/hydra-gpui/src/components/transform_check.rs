@@ -71,7 +71,7 @@ pub fn render(window: &mut Window, cx: &mut App) -> Option<AnyElement> {
             .h(px(120.))
             .rounded(px(8.))
             .border_1()
-            .border_color(hex(0xe11d48))
+            .border_color(hex(0xff1f1f))
             .bg(hex(0x1c1c1c))
             .shadow(vec![
                 gpui::BoxShadow::new(px(0.), px(10.), gpui::hsla(0., 0., 0., 0.55))

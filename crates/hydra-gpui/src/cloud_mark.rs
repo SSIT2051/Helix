@@ -29,9 +29,9 @@ const LOGO_W: f32 = 128.0;
 const GLOW_SIGMA: f32 = MARK_W * 0.12 / 2.0;
 /// Room for the glow on every side of the mark (3 sigma, rounded up).
 const PAD: f32 = 5.0;
-const GLOW_RGB: u32 = 0xff3b5c;
+const GLOW_RGB: u32 = 0xff1f1f;
 const GLOW_ALPHA: f32 = 0.35;
-const BASE_RGB: u32 = 0x8f0f2e;
+const BASE_RGB: u32 = 0x8f1010;
 /// 20 fps: the fastest blob crosses about 5 px a second at 24 px.
 const FRAME: Duration = Duration::from_millis(50);
 
@@ -52,35 +52,35 @@ const BLOBS: [Blob; 5] = [
     Blob {
         center: (25.0, 105.0),
         radius: 55.0,
-        color: 0x4c0519,
+        color: 0x3d0808,
         alpha: 1.0,
         drift: [35.0, 22.0, 0.09, 0.07, 0.0],
     },
     Blob {
         center: (125.0, 110.0),
         radius: 45.0,
-        color: 0x7f1d2e,
+        color: 0x7f1010,
         alpha: 1.0,
         drift: [40.0, 28.0, 0.07, 0.11, 1.7],
     },
     Blob {
         center: (105.0, 25.0),
         radius: 50.0,
-        color: 0xff3b5c,
+        color: 0xff1f1f,
         alpha: 1.0,
         drift: [38.0, 35.0, 0.12, 0.08, 3.1],
     },
     Blob {
         center: (45.0, 45.0),
         radius: 35.0,
-        color: 0xff8a5c,
+        color: 0xff6b6b,
         alpha: 0.95,
         drift: [45.0, 33.0, 0.08, 0.13, 4.4],
     },
     Blob {
         center: (75.0, 65.0),
         radius: 22.0,
-        color: 0xffe4e6,
+        color: 0xffe8e8,
         alpha: 0.9,
         drift: [33.0, 25.0, 0.15, 0.1, 2.2],
     },

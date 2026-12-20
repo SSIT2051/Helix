@@ -41,7 +41,7 @@ use crate::ui_thread;
 #[path = "achievements_compare.rs"]
 mod compare;
 
-const BRAND_RED: u32 = 0xff3b5c;
+const BRAND_RED: u32 = 0xff1f1f;
 
 /// .achievements__toolbar on one row: 16px padding, the 40px field, the border.
 const TOOLBAR_HEIGHT: f32 = 40. + 32. + 1.;

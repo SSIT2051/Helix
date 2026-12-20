@@ -985,7 +985,7 @@ impl BigPicture {
                                             .right(px(-4.))
                                             .size(px(12.))
                                             .rounded_full()
-                                            .bg(hex(0xe11d48)),
+                                            .bg(hex(0xff1f1f)),
                                     )
                                 });
 

@@ -7,6 +7,7 @@ pub mod achievements;
 pub mod analytics;
 pub mod app_update;
 pub mod auth;
+pub mod auth_choice;
 #[cfg(target_os = "linux")]
 pub mod auth_gtk;
 pub mod auth_window;
@@ -52,6 +53,7 @@ pub mod instance;
 pub mod leaderboard_notifications;
 pub mod leaderboards;
 pub mod library_sync;
+pub mod local_profile;
 pub mod main_window;
 pub mod mem_stats;
 pub mod network_watch;

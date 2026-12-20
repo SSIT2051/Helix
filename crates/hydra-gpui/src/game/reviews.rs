@@ -2766,14 +2766,14 @@ impl ReviewsState {
                                         .size(px(24.))
                                         .rounded(px(6.))
                                         .border_1()
-                                        .border_color(gpui::rgba(0xe11d484d))
-                                        .bg(gpui::rgba(0xe11d481a))
+                                        .border_color(gpui::rgba(0xff1f1f4d))
+                                        .bg(gpui::rgba(0xff1f1f1a))
                                         .transitions(|t| {
                                             t.bg(millis(200).with_easing(ease))
                                                 .border_color(millis(200).with_easing(ease))
                                         })
                                         .hover(|s| {
-                                            s.bg(gpui::rgba(0xe11d4833))
+                                            s.bg(gpui::rgba(0xff1f1f33))
                                                 .border_color(hex(theme::ERROR))
                                         })
                                         .cursor_pointer()

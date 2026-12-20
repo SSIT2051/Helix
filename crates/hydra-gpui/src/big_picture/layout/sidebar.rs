@@ -1029,8 +1029,7 @@ impl BigPicture {
     fn sidebar_profile_pressed(&mut self, cx: &mut Context<Self>) {
         let user_id = crate::app::session(cx).read(cx).user_id.to_string();
         if user_id.is_empty() {
-            // the sign-in window
-            crate::services::auth::sign_in(cx);
+            crate::services::auth_choice::open(cx);
             return;
         }
         self.navigate(&format!("/profile/{user_id}"), false, cx);
@@ -1082,24 +1081,35 @@ impl BigPicture {
             // ---- the profile
             let session = crate::app::session(cx).read(cx);
             let signed_in = !session.user_id.is_empty();
-            let name: SharedString = if signed_in {
-                session.display_name.clone()
+            let local_profile = session.has_local_profile;
+            let name: SharedString = if signed_in || local_profile {
+                if session.display_name.is_empty() {
+                    crate::app::tr("sidebar.local_profile")
+                } else {
+                    session.display_name.clone()
+                }
             } else {
                 exact("Sign in")
             };
             let friend_code: SharedString = if signed_in {
                 session.user_id.clone()
+            } else if local_profile {
+                crate::app::tr("sidebar.local_profile")
             } else {
                 exact("Not signed in")
             };
             // the dropdown's unread count
             let notification_count = self.sidebar.notifications.unread_count();
-            let avatar_url = session
-                .details
-                .as_ref()
-                .and_then(|d| d.get("profileImageUrl"))
-                .and_then(|v| v.as_str())
-                .map(str::to_string);
+            let avatar_url = (!session.avatar_url.is_empty())
+                .then(|| session.avatar_url.to_string())
+                .or_else(|| {
+                    session
+                        .details
+                        .as_ref()
+                        .and_then(|d| d.get("profileImageUrl"))
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string)
+                });
             let avatar_px = (48. * window.scale_factor()).ceil() as u32;
             let avatar = avatar_url.as_ref().and_then(|url| {
                 self.sidebar.avatar.set_wanted(HashSet::from([url.clone()]));

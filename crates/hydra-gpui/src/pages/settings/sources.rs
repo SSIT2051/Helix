@@ -257,6 +257,52 @@ impl SettingsPage {
         }
     }
 
+    /// Import a Hydra, Yamata or custom source JSON file from disk.
+    fn import_source_json(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = crate::services::file_dialog::FileDialog::new()
+            .add_filter("JSON", &["json"])
+            .pick_file()
+        else {
+            return;
+        };
+        let body = match std::fs::read_to_string(&path) {
+            Ok(body) => body,
+            Err(error) => {
+                toast::show(
+                    toast::Kind::Error,
+                    tr("settings.import_download_source_failed"),
+                    Some(SharedString::from(error.to_string())),
+                    toast::DEFAULT_MS,
+                    cx,
+                );
+                return;
+            }
+        };
+        let db = app::db();
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "sources-import",
+            move || hydra_core::local_sources::import_json(&db, "", &body),
+            move |result, cx| {
+                match result {
+                    Ok(_) => toast::success(tr("settings.imported_download_source"), cx),
+                    Err(error) => {
+                        log::error!("Failed to import download source: {error}");
+                        toast::show(
+                            toast::Kind::Error,
+                            tr("settings.import_download_source_failed"),
+                            Some(SharedString::from(error)),
+                            toast::DEFAULT_MS,
+                            cx,
+                        );
+                    }
+                }
+                let _ = weak.update(cx, |page, cx| page.refresh_sources(cx));
+            },
+        );
+        cx.notify();
+    }
+
     /// The add modal (`url` prefilled from a hydralauncher:// link).
     pub(super) fn open_add_source(&mut self, url: &str, cx: &mut Context<Self>) {
         let field = text_state(cx);
@@ -738,6 +784,15 @@ impl SettingsPage {
                                     ),
                                     cx,
                                 );
+                            })),
+                    )
+                    .child(
+                        button("sources-import", ButtonTheme::Outline)
+                            .disabled(busy)
+                            .glyph("upload", 16.)
+                            .label(tr("settings.import_download_source_json"))
+                            .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
+                                page.import_source_json(cx)
                             })),
                     )
                     .child(

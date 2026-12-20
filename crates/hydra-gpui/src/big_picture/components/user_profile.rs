@@ -64,7 +64,7 @@ fn badge(count: u32) -> Div {
         .h(px(16.))
         .px(px(4.))
         .rounded(px(999.))
-        .bg(hex(0xe11d48))
+        .bg(hex(0xff1f1f))
         .text_color(hex(0xffffff))
         .text_size(px(10.))
         .font_weight(FontWeight::BOLD)

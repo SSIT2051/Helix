@@ -452,7 +452,7 @@ impl CataloguePage {
         for (key, top, color, count, dimmed) in [
             ("catalogue.platforms", 90.0, 0x1c9749, "12", true),
             ("catalogue.genres", 126.0, 0x7c3aed, "28", true),
-            ("catalogue.tags", 160.0, 0xe11d48, "447", false),
+            ("catalogue.tags", 160.0, 0xff1f1f, "447", false),
         ] {
             let o = if dimmed { 0.3 } else { 1.0 };
             stage = stage.child(

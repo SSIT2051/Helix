@@ -352,6 +352,8 @@ pub fn preference(key: &str) -> bool {
 pub struct Session {
     pub loaded: bool,
     pub signed_in: bool,
+    /// A name/avatar/banner kept on this device, usable without an account.
+    pub has_local_profile: bool,
     pub user_id: SharedString,
     pub display_name: SharedString,
     pub avatar: Option<Arc<RenderImage>>,
@@ -432,6 +434,7 @@ pub fn reload_user_then(cx: &mut App, done: impl FnOnce(&mut App) + 'static) {
             };
             cx.notify();
         });
+        crate::services::local_profile::apply(cx);
         return;
     }
     session(cx).update(cx, |s, cx| {
@@ -503,6 +506,7 @@ fn apply_user(user: &Value, cx: &mut App) {
     entity.update(cx, |s, cx| {
         s.loaded = true;
         s.signed_in = !name.is_empty();
+        s.has_local_profile = false;
         s.user_id = text("id");
         s.display_name = name;
         s.has_subscription = subscription_active;

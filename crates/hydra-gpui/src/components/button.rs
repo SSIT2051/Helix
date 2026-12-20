@@ -283,7 +283,7 @@ impl Button {
                 .border_color(white(0.0))
                 .bg(hex(theme::BRAND_RED))
                 .shadow(vec![
-                    gpui::BoxShadow::new(px(0.), px(0.), rgba8(0xff, 0x3b, 0x5c, 0.22))
+                    gpui::BoxShadow::new(px(0.), px(0.), rgba8(0xff, 0x1f, 0x1f, 0.22))
                         .blur_radius(px(14.)),
                 ])
                 .when(!disabled, |d| {
@@ -313,15 +313,15 @@ impl Button {
             // linear-gradient(133deg, #14b9bb, #0a86d9), an inner glow and,
             // on hover, brightness(1.12) plus an outer glow.
             ButtonTheme::Cloud => base
-                .border_color(hex(0xff8a5c))
+                .border_color(hex(0xff6b6b))
                 .bg(linear_gradient(
                     133.,
-                    linear_color_stop(hex(0xff8a5c), 0.),
-                    linear_color_stop(hex(0xe11d48), 1.),
+                    linear_color_stop(hex(0xff6b6b), 0.),
+                    linear_color_stop(hex(0xff1f1f), 1.),
                 ))
                 // the inner glow (14px, #1debe1 at .17)
                 .shadow(vec![
-                    gpui::BoxShadow::new(px(0.), px(0.), rgba8(0xff, 0x3b, 0x5c, 0.17))
+                    gpui::BoxShadow::new(px(0.), px(0.), rgba8(0xff, 0x1f, 0x1f, 0.17))
                         .blur_radius(px(14.))
                         .inset(),
                 ])
@@ -331,11 +331,11 @@ impl Button {
                     d.hover(|s| {
                         s.bg(linear_gradient(
                             133.,
-                            linear_color_stop(hex(0xff4d5e), 0.),
-                            linear_color_stop(hex(0xc1123c), 1.),
+                            linear_color_stop(hex(0xff4d4d), 0.),
+                            linear_color_stop(hex(0xc40d12), 1.),
                         ))
                         .shadow(vec![
-                            gpui::BoxShadow::new(px(0.), px(0.), rgba8(0xff, 0x3b, 0x5c, 0.3))
+                            gpui::BoxShadow::new(px(0.), px(0.), rgba8(0xff, 0x1f, 0x1f, 0.3))
                                 .blur_radius(px(18.))
                                 .inset(),
                             gpui::BoxShadow::new(px(0.), px(0.), rgba8(0xff, 0x8a, 0x5c, 0.2))

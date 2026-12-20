@@ -149,116 +149,567 @@ fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn normalize(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    let mut space = true;
+/// Lowercase alphanumeric words. Punctuation, dots and brackets split words,
+/// so `Hollow.Knight.v1.5.78` and `Hollow Knight v1.5.78` share tokens.
+fn raw_tokens(value: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut word = String::new();
     for ch in value.chars() {
         if ch.is_alphanumeric() {
             for lower in ch.to_lowercase() {
-                out.push(lower);
+                word.push(lower);
             }
-            space = false;
-        } else if !space {
-            out.push(' ');
-            space = true;
+        } else if !word.is_empty() {
+            out.push(std::mem::take(&mut word));
         }
     }
-    out.trim().to_string()
+    if !word.is_empty() {
+        out.push(word);
+    }
+    out
 }
 
-fn tokens(value: &str) -> Vec<String> {
-    normalize(value)
-        .split_whitespace()
-        .filter(|word| word.len() >= 3)
-        .filter(|word| !matches!(*word, "the" | "and" | "for" | "with" | "game" | "repack"))
-        .map(str::to_string)
-        .collect()
+/// Roman numerals become digits so `GTA V`, `GTA 5` and `GTA V` match.
+fn canonical(token: &str) -> String {
+    match token {
+        "i" => "1".into(),
+        "ii" => "2".into(),
+        "iii" => "3".into(),
+        "iv" => "4".into(),
+        "v" => "5".into(),
+        "vi" => "6".into(),
+        "vii" => "7".into(),
+        "viii" => "8".into(),
+        "ix" => "9".into(),
+        "x" => "10".into(),
+        other => other.to_string(),
+    }
 }
 
-/// The download's title is the game title, optionally followed by version,
-/// store or release tags. A sequel with extra words ("Hollow Knight
-/// Silksong") does not match "Hollow Knight".
+fn is_stopword(token: &str) -> bool {
+    matches!(
+        token,
+        "the"
+            | "a"
+            | "an"
+            | "and"
+            | "of"
+            | "for"
+            | "with"
+            | "to"
+            | "in"
+            | "on"
+            | "at"
+            | "by"
+            | "or"
+            | "is"
+            | "it"
+            | "as"
+    )
+}
+
+/// Release, edition, packaging, language and region words. A real game title
+/// that happens to contain one of these still matches: the word is removed
+/// from both sides.
+fn is_noise(token: &str) -> bool {
+    matches!(
+        token,
+        "repack"
+            | "repacks"
+            | "fitgirl"
+            | "dodi"
+            | "elamigos"
+            | "codex"
+            | "plaza"
+            | "skidrow"
+            | "reloaded"
+            | "razor1911"
+            | "tenoke"
+            | "goldberg"
+            | "online"
+            | "multiplayer"
+            | "multi"
+            | "eng"
+            | "english"
+            | "rus"
+            | "russian"
+            | "fra"
+            | "french"
+            | "ger"
+            | "german"
+            | "spa"
+            | "spanish"
+            | "ita"
+            | "italian"
+            | "pol"
+            | "polish"
+            | "jpn"
+            | "japanese"
+            | "kor"
+            | "korean"
+            | "chi"
+            | "chinese"
+            | "por"
+            | "portuguese"
+            | "brazilian"
+            | "turkish"
+            | "dutch"
+            | "language"
+            | "languages"
+            | "audio"
+            | "subs"
+            | "subtitles"
+            | "voice"
+            | "voices"
+            | "text"
+            | "texts"
+            | "font"
+            | "fonts"
+            | "version"
+            | "build"
+            | "update"
+            | "updates"
+            | "patch"
+            | "hotfix"
+            | "fix"
+            | "fixed"
+            | "crack"
+            | "cracked"
+            | "uncracked"
+            | "preinstalled"
+            | "portable"
+            | "installer"
+            | "setup"
+            | "iso"
+            | "rar"
+            | "zip"
+            | "7z"
+            | "part"
+            | "parts"
+            | "split"
+            | "compressed"
+            | "uncompressed"
+            | "selective"
+            | "from"
+            | "gb"
+            | "mb"
+            | "kb"
+            | "tb"
+            | "bytes"
+            | "size"
+            | "dlc"
+            | "dlcs"
+            | "bonus"
+            | "bonuses"
+            | "content"
+            | "contents"
+            | "redmod"
+            | "mod"
+            | "mods"
+            | "soundtrack"
+            | "ost"
+            | "artbook"
+            | "wallpaper"
+            | "wallpapers"
+            | "avatars"
+            | "guide"
+            | "manual"
+            | "extras"
+            | "extra"
+            | "edition"
+            | "editions"
+            | "goty"
+            | "year"
+            | "anniversary"
+            | "definitive"
+            | "deluxe"
+            | "ultimate"
+            | "gold"
+            | "premium"
+            | "complete"
+            | "collector"
+            | "collectors"
+            | "special"
+            | "limited"
+            | "enhanced"
+            | "remastered"
+            | "remaster"
+            | "hd"
+            | "4k"
+            | "8k"
+            | "vr"
+            | "windows"
+            | "win"
+            | "pc"
+            | "linux"
+            | "mac"
+            | "macos"
+            | "steam"
+            | "gog"
+            | "epic"
+            | "ea"
+            | "ubisoft"
+            | "origin"
+            | "uplay"
+            | "battle"
+            | "net"
+            | "xbox"
+            | "playstation"
+            | "ps4"
+            | "ps5"
+            | "switch"
+            | "nintendo"
+            | "all"
+            | "full"
+            | "unlocked"
+            | "unlocker"
+            | "proper"
+            | "internal"
+            | "readnfo"
+            | "nfo"
+            | "sample"
+            | "demo"
+            | "beta"
+            | "alpha"
+            | "early"
+            | "access"
+            | "pre"
+            | "preorder"
+            | "release"
+            | "retail"
+            | "digital"
+            | "download"
+            | "downloads"
+            | "free"
+            | "rip"
+            | "direct"
+            | "mirror"
+            | "mirrors"
+            | "torrent"
+            | "magnet"
+            | "file"
+            | "files"
+            | "usa"
+            | "us"
+            | "europe"
+            | "eur"
+            | "japan"
+            | "jp"
+            | "asia"
+            | "world"
+            | "wor"
+            | "korea"
+            | "china"
+            | "taiwan"
+            | "brazil"
+            | "australia"
+            | "canada"
+            | "uk"
+            | "en"
+            | "fr"
+            | "de"
+            | "es"
+            | "it"
+            | "nl"
+            | "pt"
+            | "ru"
+            | "pl"
+            | "tr"
+            | "se"
+            | "no"
+            | "da"
+            | "fi"
+            | "cs"
+            | "hu"
+            | "gr"
+            | "ar"
+            | "he"
+            | "hi"
+            | "id"
+            | "ms"
+            | "th"
+            | "vi"
+            | "rev"
+            | "revision"
+            | "ver"
+            | "proto"
+            | "prototype"
+            | "unl"
+            | "unlicensed"
+            | "aftermarket"
+            | "pirate"
+            | "bootleg"
+            | "hack"
+            | "translation"
+            | "translated"
+            | "fan"
+            | "patched"
+            | "nointro"
+            | "redump"
+            | "trurip"
+            | "goodset"
+            | "goodsnes"
+            | "rom"
+            | "roms"
+            | "chd"
+            | "cue"
+            | "bin"
+            | "wbfs"
+            | "nsp"
+            | "xci"
+            | "3ds"
+            | "cia"
+            | "gba"
+            | "gbc"
+            | "nes"
+            | "snes"
+            | "n64"
+            | "nds"
+            | "psx"
+            | "ps2"
+            | "ps3"
+            | "psp"
+            | "genesis"
+            | "megadrive"
+            | "mastersystem"
+            | "gamegear"
+            | "saturn"
+            | "dreamcast"
+            | "arcade"
+            | "mame"
+            | "fbneo"
+            | "neogeo"
+            | "atari"
+            | "disc"
+            | "discs"
+            | "cd"
+            | "dvd"
+            | "players"
+            | "player"
+            | "fps"
+            | "hz"
+            | "bit"
+            | "bits"
+    )
+}
+
+fn is_number(token: &str) -> bool {
+    !token.is_empty() && token.chars().all(|c| c.is_ascii_digit())
+}
+
+fn is_counted_noise(token: &str) -> bool {
+    matches!(
+        token,
+        "dlc"
+            | "dlcs"
+            | "bonus"
+            | "bonuses"
+            | "content"
+            | "contents"
+            | "gb"
+            | "mb"
+            | "kb"
+            | "tb"
+            | "bit"
+            | "bits"
+            | "player"
+            | "players"
+            | "fps"
+            | "hz"
+            | "disc"
+            | "discs"
+            | "cd"
+            | "dvd"
+            | "part"
+            | "parts"
+            | "windows"
+            | "win"
+            | "fix"
+            | "build"
+            | "update"
+            | "patch"
+            | "version"
+    )
+}
+
+/// `v1.5`, `build 123`, `update 2`, `rev 4`, `part 2`: not part of the name.
+fn is_version_token(token: &str, next: Option<&str>) -> bool {
+    if token.len() > 1
+        && (token.starts_with('v') || token.starts_with('r'))
+        && token[1..].chars().all(|c| c.is_ascii_digit())
+    {
+        return true;
+    }
+    if token.len() > 5
+        && token.starts_with("build")
+        && token[5..].chars().all(|c| c.is_ascii_digit())
+    {
+        return true;
+    }
+    match token {
+        "ver" | "version" | "build" | "update" | "patch" | "hotfix" | "rev" | "revision" => true,
+        "v" | "r" | "part" | "disc" | "cd" | "dvd" => next.is_some_and(is_number),
+        _ => false,
+    }
+}
+
+/// The words that name the game, with release noise and version runs
+/// removed. A sequel's extra word stays, so "Hollow Knight" does not match
+/// "Hollow Knight Silksong".
+fn core_tokens(value: &str, game: &[String]) -> Vec<String> {
+    let raw = raw_tokens(value);
+    let mut out = Vec::new();
+    let mut version_run = false;
+    for (i, token) in raw.iter().enumerate() {
+        let token = token.as_str();
+        let next = raw.get(i + 1).map(String::as_str);
+        if is_version_token(token, next) {
+            version_run = true;
+            continue;
+        }
+        if version_run && is_number(token) {
+            continue;
+        }
+        version_run = false;
+        let token = canonical(token);
+        if is_stopword(&token) || is_noise(&token) {
+            continue;
+        }
+        if is_number(&token) {
+            if next.is_some_and(is_counted_noise) {
+                continue;
+            }
+            if token.len() == 4
+                && (1970..=2100).contains(&token.parse::<u32>().unwrap_or(0))
+                && !game.iter().any(|word| word == &token)
+            {
+                continue;
+            }
+        }
+        out.push(token);
+    }
+    out
+}
+
+/// The download's title is the game title plus release noise. Matching is on
+/// the cleaned words, so FitGirl-style titles and Yamata region tags match
+/// while sequels and DLC names do not.
 pub fn title_matches(game_title: &str, download_title: &str) -> bool {
-    let game = tokens(game_title);
+    let game = core_tokens(game_title, &[]);
     if game.is_empty() {
         return false;
     }
-    let game_norm = game.join(" ");
-    let download = normalize(download_title);
-    if download == game_norm {
-        return true;
+    core_tokens(download_title, &game) == game
+}
+
+fn uri_string(value: &Value) -> Option<String> {
+    match value {
+        Value::String(uri) => {
+            let uri = uri.trim();
+            (!uri.is_empty()).then(|| uri.to_string())
+        }
+        Value::Object(map) => [
+            "url",
+            "uri",
+            "link",
+            "download",
+            "downloadUrl",
+            "directUrl",
+            "magnet",
+        ]
+        .iter()
+        .find_map(|key| map.get(*key).and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|uri| !uri.is_empty())
+        .map(str::to_string),
+        _ => None,
     }
-    let Some(rest) = download.strip_prefix(&format!("{game_norm} ")) else {
-        return false;
-    };
-    const TAGS: &[&str] = &[
-        "build",
-        "complete",
-        "definitive",
-        "deluxe",
-        "dlc",
-        "dodi",
-        "edition",
-        "eng",
-        "epic",
-        "fitgirl",
-        "gog",
-        "goty",
-        "multi",
-        "portable",
-        "repack",
-        "rus",
-        "steam",
-        "update",
-        "version",
-    ];
-    rest.split_whitespace().all(|word| {
-        TAGS.contains(&word)
-            || word.chars().all(|c| c.is_ascii_digit())
-            || word
-                .strip_prefix('v')
-                .is_some_and(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()))
-    })
 }
 
 fn download_uris(download: &Map<String, Value>) -> Vec<String> {
-    let mut uris: Vec<String> = download
-        .get("uris")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(Value::as_str)
-                .map(str::trim)
-                .filter(|u| !u.is_empty())
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
-    if uris.is_empty()
-        && let Some(uri) = download.get("uri").and_then(Value::as_str)
-        && !uri.trim().is_empty()
-    {
-        uris.push(uri.trim().to_string());
+    let mut uris: Vec<String> = Vec::new();
+    for key in ["uris", "links", "files", "downloads"] {
+        if let Some(items) = download.get(key).and_then(Value::as_array) {
+            for item in items {
+                if let Some(uri) = uri_string(item)
+                    && !uris.contains(&uri)
+                {
+                    uris.push(uri);
+                }
+            }
+        }
+    }
+    for key in [
+        "uri",
+        "url",
+        "link",
+        "download",
+        "downloadUrl",
+        "directUrl",
+        "magnet",
+    ] {
+        if let Some(uri) = download.get(key).and_then(Value::as_str) {
+            let uri = uri.trim();
+            if !uri.is_empty() && !uris.iter().any(|known| known == uri) {
+                uris.push(uri.to_string());
+            }
+        }
     }
     uris
 }
 
-/// Parse a feed from a JSON value. Accepts the documented object and a bare
-/// array of downloads.
+fn title_of(map: &Map<String, Value>) -> String {
+    ["title", "name", "game", "gameName", "displayName"]
+        .iter()
+        .find_map(|key| map.get(*key).and_then(Value::as_str))
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+/// A nested `downloads` array under a game object inherits the parent's
+/// title, so custom sources can group their links per game.
+fn flatten_item(item: Value) -> Vec<Value> {
+    let Value::Object(map) = &item else {
+        return vec![item];
+    };
+    let Some(nested) = map.get("downloads").and_then(Value::as_array) else {
+        return vec![item];
+    };
+    let parent = title_of(map);
+    nested
+        .iter()
+        .cloned()
+        .map(|mut child| {
+            if let Value::Object(child_map) = &mut child
+                && title_of(child_map).is_empty()
+                && !parent.is_empty()
+            {
+                child_map.insert("title".into(), json!(parent));
+            }
+            child
+        })
+        .collect()
+}
+
+/// Parse a feed from a JSON value. Accepts the Hydra object, a bare array,
+/// Yamata's `{ "title", "downloads" }` object and custom objects whose items
+/// use `name`/`url`/`links` instead of `title`/`uris`.
 pub fn parse(value: Value, fallback_name: &str) -> Result<Feed, String> {
     let (name, list) = match value {
         Value::Array(list) => (fallback_name.to_string(), list),
         Value::Object(mut map) => {
-            let name = map
-                .get("name")
-                .and_then(Value::as_str)
-                .filter(|n| !n.trim().is_empty())
+            let name = ["name", "title", "sourceName", "source_name"]
+                .iter()
+                .find_map(|key| map.get(*key).and_then(Value::as_str))
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
                 .unwrap_or(fallback_name)
                 .to_string();
-            let list = map
-                .remove("downloads")
-                .or_else(|| map.remove("items"))
-                .and_then(|v| v.as_array().cloned())
+            let list = ["downloads", "items", "sources", "games"]
+                .iter()
+                .find_map(|key| map.remove(*key))
+                .and_then(|value| value.as_array().cloned())
                 .unwrap_or_default();
             (name, list)
         }
@@ -270,16 +721,13 @@ pub fn parse(value: Value, fallback_name: &str) -> Result<Feed, String> {
     let downloads: Vec<Value> = list
         .into_iter()
         .take(MAX_DOWNLOADS)
+        .flat_map(flatten_item)
+        .take(MAX_DOWNLOADS)
         .filter_map(|item| {
             let Value::Object(mut map) = item else {
                 return None;
             };
-            let title = map
-                .get("title")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .trim()
-                .to_string();
+            let title = title_of(&map);
             if title.is_empty() {
                 return None;
             }
@@ -1067,25 +1515,30 @@ pub fn crawl(base: &str, first_body: Option<&str>, options: CrawlOptions) -> Res
     Ok(Feed { name, downloads })
 }
 
-fn id_for(url: &str) -> String {
+fn hash_for(value: &str) -> String {
     // FNV-1a: stable, short, no extra dependency.
     let mut hash: u64 = 0xcbf29ce484222325;
-    for byte in url.as_bytes() {
+    for byte in value.as_bytes() {
         hash ^= u64::from(*byte);
         hash = hash.wrapping_mul(0x100000001b3);
     }
-    format!("local-{hash:016x}")
+    format!("{hash:016x}")
 }
 
-fn store_feed(
+fn id_for(url: &str) -> String {
+    format!("local-{}", hash_for(url))
+}
+
+fn store_feed_with(
     db: &Db,
+    id: &str,
     url: &str,
     feed: Feed,
     crawl: bool,
     options: CrawlOptions,
+    auto_refresh: bool,
 ) -> Result<String, String> {
     let Feed { name, downloads } = feed;
-    let id = id_for(url);
     let now = crate::library_actions::now_iso();
     let record = json!({
         "id": id,
@@ -1096,7 +1549,7 @@ fn store_feed(
         "crawl": crawl,
         "ignoreRobots": options.ignore_robots,
         "crawlProfile": options.profile.name(),
-        "autoRefresh": true,
+        "autoRefresh": auto_refresh,
         "refreshIntervalDays": REFRESH_DAYS,
         "status": "LOCAL",
         "createdAt": now,
@@ -1104,9 +1557,37 @@ fn store_feed(
         "downloadCount": downloads.len(),
         "downloads": downloads,
     });
-    db.put_in(keys::DOWNLOAD_SOURCES, &id, &record)
+    db.put_in(keys::DOWNLOAD_SOURCES, id, &record)
         .map_err(|e| format!("store source: {e}"))?;
-    Ok(id)
+    Ok(id.to_string())
+}
+
+fn store_feed(
+    db: &Db,
+    url: &str,
+    feed: Feed,
+    crawl: bool,
+    options: CrawlOptions,
+) -> Result<String, String> {
+    store_feed_with(db, &id_for(url), url, feed, crawl, options, true)
+}
+
+/// Store a source pasted as JSON instead of fetched from a URL. Imported
+/// sources have no URL, so the background refresh skips them.
+pub fn import_json(db: &Db, name: &str, body: &str) -> Result<String, String> {
+    let value: Value = serde_json::from_str(body).map_err(|e| format!("parse JSON: {e}"))?;
+    let fallback = name.trim();
+    let fallback = if fallback.is_empty() {
+        "Imported source"
+    } else {
+        fallback
+    };
+    let mut feed = parse(value, fallback)?;
+    if !name.trim().is_empty() {
+        feed.name = name.trim().to_string();
+    }
+    let id = format!("import-{}", hash_for(body));
+    store_feed_with(db, &id, "", feed, false, CrawlOptions::default(), false)
 }
 
 fn existing_local(db: &Db, url: &str) -> Option<String> {
@@ -1409,6 +1890,124 @@ mod tests {
         assert!(title_matches("Hollow Knight", "Hollow.Knight.v1.5.78"));
         assert!(!title_matches("Hollow Knight", "Hollow Knight Silksong"));
         assert!(!title_matches("Hollow Knight", "Celeste"));
+    }
+
+    #[test]
+    fn matches_real_release_titles() {
+        assert!(title_matches(
+            "Cyberpunk 2077",
+            "Cyberpunk 2077: Ultimate Edition – v2.3 + All DLCs + Bonus Content + REDmod"
+        ));
+        assert!(title_matches(
+            "ELDEN RING",
+            "ELDEN RING: Deluxe Edition (v1.10.1 + DLC + Bonus Content + Windows 7 Fix)"
+        ));
+        assert!(title_matches(
+            "Resident Evil 7: Biohazard",
+            "Resident Evil 7: Biohazard – Gold Edition – v1.0.0.7 + 16 DLCs/Bonuses"
+        ));
+        assert!(title_matches(
+            "Grand Theft Auto V",
+            "Grand Theft Auto V: Premium Edition"
+        ));
+        assert!(title_matches(
+            "Dark Souls III",
+            "Dark Souls 3 Deluxe Edition"
+        ));
+        assert!(title_matches(
+            "Sonic the Hedgehog 2",
+            "Sonic the Hedgehog 2"
+        ));
+        assert!(!title_matches("Sonic the Hedgehog", "Sonic the Hedgehog 2"));
+        assert!(!title_matches("DOOM", "DOOM Eternal"));
+    }
+
+    #[test]
+    fn parses_yamata_sources() {
+        let feed = parse(
+            json!({
+                "title": "Lolroms-genesis",
+                "description": "LolRoms hosted Sega Mega Drive",
+                "downloads": [{
+                    "title": "007 Shitou - The Duel (Japan) (En)",
+                    "uris": ["https://archive.org/download/nointro.md/007.7z"],
+                    "uploadDate": "2026-03-12",
+                    "console": "genesis"
+                }]
+            }),
+            "fallback",
+        )
+        .unwrap();
+        assert_eq!(feed.name, "Lolroms-genesis");
+        assert_eq!(feed.downloads[0]["console"], "genesis");
+        assert!(title_matches(
+            "007 Shitou - The Duel",
+            "007 Shitou - The Duel (Japan) (En)"
+        ));
+    }
+
+    #[test]
+    fn parses_custom_sources() {
+        let feed = parse(
+            json!({
+                "name": "Custom",
+                "downloads": [{
+                    "name": "Celeste",
+                    "url": "https://example.com/celeste.zip",
+                    "console": "pc"
+                }]
+            }),
+            "fallback",
+        )
+        .unwrap();
+        assert_eq!(feed.name, "Custom");
+        assert_eq!(feed.downloads[0]["title"], "Celeste");
+        assert_eq!(
+            feed.downloads[0]["uris"][0],
+            "https://example.com/celeste.zip"
+        );
+        assert_eq!(feed.downloads[0]["console"], "pc");
+    }
+
+    #[test]
+    fn flattens_nested_custom_downloads() {
+        let feed = parse(
+            json!({
+                "name": "Nested",
+                "games": [{
+                    "name": "Celeste",
+                    "downloads": [{ "url": "https://example.com/celeste.zip" }]
+                }]
+            }),
+            "fallback",
+        )
+        .unwrap();
+        assert_eq!(feed.downloads.len(), 1);
+        assert_eq!(feed.downloads[0]["title"], "Celeste");
+    }
+
+    #[test]
+    fn imports_json_without_a_url() {
+        let dir = std::env::temp_dir().join(format!(
+            "helix-import-test-{}-{}",
+            std::process::id(),
+            crate::library_actions::now_iso().replace(':', "-")
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Db::open(&dir).unwrap();
+        let id = import_json(
+            &db,
+            "Pasted",
+            r#"{"title":"Yamata","downloads":[{"title":"Celeste","uris":["https://example.com/celeste.zip"],"console":"pc"}]}"#,
+        )
+        .unwrap();
+        let source = db.get_in::<Value>(keys::DOWNLOAD_SOURCES, &id).unwrap();
+        assert_eq!(source["name"], "Pasted");
+        assert_eq!(source["url"], "");
+        assert_eq!(source["autoRefresh"], false);
+        assert_eq!(source["downloads"][0]["console"], "pc");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

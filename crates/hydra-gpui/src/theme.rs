@@ -62,8 +62,8 @@ pub fn hex(rgb: u32) -> Rgba {
             MUTED => gpui::rgb(0x3a3238),
             BODY => body.unwrap_or_else(|| gpui::rgb(0x1a1418)),
             SUBTLE => gpui::rgb(0x6b6269),
-            BRAND_RED => gpui::rgb(0xc1123c),
-            BRAND_RED_DEEP => gpui::rgb(0x9f1239),
+            BRAND_RED => gpui::rgb(0xd10f1f),
+            BRAND_RED_DEEP => gpui::rgb(0xa80c18),
             _ => gpui::rgb(rgb),
         };
     }
@@ -130,17 +130,17 @@ pub const BACKGROUND: u32 = 0x121212;
 pub const DARK_BACKGROUND: u32 = 0x0d0d0d;
 pub const MUTED: u32 = 0xf0f1f7;
 pub const BODY: u32 = 0xd0d1d7;
-pub const TEXT_SELECTION: u32 = 0xff3b5c66;
+pub const TEXT_SELECTION: u32 = 0xff1f1f66;
 pub const HIDDEN_CARET: u32 = 0x00000000;
 pub const SUBTLE: u32 = 0x8e919b;
 pub const WARNING: u32 = 0xffc107;
 /// Helix red: primary actions, links and the mark.
-pub const BRAND_RED: u32 = 0xff3b5c;
-pub const ERROR: u32 = 0xe11d48;
-pub const DANGER: u32 = 0x801d1e;
+pub const BRAND_RED: u32 = 0xff1f1f;
+pub const ERROR: u32 = 0xe50914;
+pub const DANGER: u32 = 0x8f1010;
 pub const SUCCESS: u32 = 0x1c9749;
 /// The deeper red behind gradients and pressed states.
-pub const BRAND_RED_DEEP: u32 = 0xe11d48;
+pub const BRAND_RED_DEEP: u32 = 0xc40d12;
 pub const DISABLED_OPACITY: f32 = 0.5;
 pub const ACTIVE_OPACITY: f32 = 0.7;
 
