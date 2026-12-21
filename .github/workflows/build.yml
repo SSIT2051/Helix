@@ -587,8 +587,8 @@ jobs:
   macos:
     name: macOS dmg (${{ matrix.arch }})
     needs: changes
-    # Release builds ship Linux and Windows until the Metal renderer compiles
-    # against the patched gpui-ce; normal builds still exercise macOS.
+    # Release builds ship Linux and Windows until macOS has a real torrent
+    # bridge bundle; normal builds still exercise the dmg.
     if: needs.changes.outputs.code == 'true' && inputs.full-release != true
     strategy:
       fail-fast: false
@@ -600,10 +600,8 @@ jobs:
             arch: x86_64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
-    # gpui_ce_apple 0.3.0 is built against the unpatched gpui-ce uniforms, so
-    # the Metal renderer does not compile against Hydra's gpui-ce fork yet.
-    # Keep macOS best-effort until that crate is patched or replaced; Linux
-    # and Windows releases must not be blocked by it.
+    # Keep macOS best-effort while the torrent bridge is a stub; Linux and
+    # Windows releases must not be blocked by it.
     continue-on-error: true
     permissions:
       contents: read

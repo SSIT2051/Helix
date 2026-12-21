@@ -73,6 +73,7 @@ fn check(code: i32) -> Result<()> {
     let message = unsafe { take_string(ht_error()) };
     match message.as_str() {
         "invalid_magnet" | "metadata_incomplete" | "invalid_file_indices" => Err(message),
+        "torrent_unsupported" => Err("download_error_torrent_unavailable".into()),
         _ => {
             log::error!("libtorrent: {message}");
             Err("internal_error".into())
