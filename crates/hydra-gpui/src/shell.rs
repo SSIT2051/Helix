@@ -838,7 +838,13 @@ impl Shell {
                     page
                 }
             };
-            page.update(cx, |p, cx| p.on_enter(cx));
+            page.update(cx, |p, cx| {
+                p.on_enter(cx);
+                // ?account=1: the sign-in chooser's Helix button
+                if location.param("account") == Some("1") {
+                    p.open_account(cx);
+                }
+            });
         }
         if route == RouteName::Catalogue {
             // Settings > Download sources: "N download options" opens the
@@ -1537,6 +1543,17 @@ impl Render for Shell {
                 crate::components::feedback_modal::entity(cx).map(|feedback| {
                     crate::overlay::window_layer(window, crate::overlay::priority::MODAL, feedback)
                 }),
+            )
+            .children(
+                crate::services::auth_choice::entity(cx)
+                    .filter(|_| !crate::big_picture::is_open())
+                    .map(|choice| {
+                        crate::overlay::window_layer(
+                            window,
+                            crate::overlay::priority::MODAL,
+                            choice,
+                        )
+                    }),
             )
             .children(crate::components::content_report::entity(cx).map(|report| {
                 crate::overlay::window_layer(window, crate::overlay::priority::MODAL, report)

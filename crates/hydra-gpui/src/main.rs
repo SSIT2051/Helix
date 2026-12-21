@@ -421,6 +421,7 @@ fn main() {
             services::collections::install(cx);
             services::game_menu::init(cx);
             services::features::load(cx);
+            services::auth_choice::install(cx);
             app::start_session(cx);
             services::gamification::install(cx);
             components::gamification::level_up::install(cx);

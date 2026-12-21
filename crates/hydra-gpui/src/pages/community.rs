@@ -165,7 +165,7 @@ impl CommunityPage {
         cx.notify();
     }
 
-    fn open_account(&mut self, cx: &mut Context<Self>) {
+    pub fn open_account(&mut self, cx: &mut Context<Self>) {
         self.view = View::Account;
         self.error = None;
         cx.notify();

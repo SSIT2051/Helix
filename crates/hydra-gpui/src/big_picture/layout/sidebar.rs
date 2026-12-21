@@ -1029,7 +1029,7 @@ impl BigPicture {
     fn sidebar_profile_pressed(&mut self, cx: &mut Context<Self>) {
         let user_id = crate::app::session(cx).read(cx).user_id.to_string();
         if user_id.is_empty() {
-            crate::services::auth::sign_in(cx);
+            crate::services::auth_choice::open(cx);
             return;
         }
         self.navigate(&format!("/profile/{user_id}"), false, cx);

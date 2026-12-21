@@ -4187,5 +4187,16 @@
     "yamata_add_all": "Add all",
     "yamata_added_many": "{{count}} Yamata sources added",
     "yamata_add_failed": "{{count}} Yamata sources could not be added"
+  },
+  "auth_choice": {
+    "title": "Sign in or stay local",
+    "description": "Helix works without an account. Choose what you want to use.",
+    "helix": "Sign in with Helix",
+    "helix_hint": "Community, the global chart, reviews and a profile you can customize.",
+    "hydra": "Sign in with Hydra",
+    "hydra_hint": "Keep your Hydra achievements, playtime, cloud saves and friends.",
+    "local": "Continue without an account",
+    "local_hint": "Use a local profile with your own name, avatar and banner. Everything stays on this device.",
+    "continue": "Not now"
   }
 }

@@ -7,6 +7,7 @@ pub mod achievements;
 pub mod analytics;
 pub mod app_update;
 pub mod auth;
+pub mod auth_choice;
 #[cfg(target_os = "linux")]
 pub mod auth_gtk;
 pub mod auth_window;
