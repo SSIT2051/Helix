@@ -807,6 +807,10 @@ jobs:
             lint_needed=false
             web_needed=false
           fi
+          # macOS is best-effort (continue-on-error above): a runner that
+          # never becomes available is cancelled, not failed, so it must not
+          # block the required check.
+          if [ "$MACOS" = cancelled ]; then MACOS=success; fi
           check Lint "$LINT" "$lint_needed"
           check "Windows zip" "$WINDOWS" "$CODE"
           check "Linux AppImage, deb and rpm" "$LINUX" "$CODE"
