@@ -834,7 +834,8 @@ fn get_limited(
 }
 
 fn get(url: &str) -> Result<String, String> {
-    get_limited(url, 32 * 1024 * 1024, client()?)
+    // Yamata's largest feeds are around 36 MB; Hydra's FitGirl feed is ~20 MB.
+    get_limited(url, 64 * 1024 * 1024, client()?)
 }
 
 fn get_page(url: &str, max_bytes: usize) -> Result<String, String> {
@@ -867,6 +868,13 @@ fn get_source(url: &str) -> Result<String, String> {
     match get(url) {
         Ok(body) => Ok(body),
         Err(error) => {
+            // Yamata keeps a complete map of Hydra's feeds, including hosts
+            // other than hydralinks.cloud that also sit behind Cloudflare.
+            if let Some(mirror) = crate::yamata_sources::hydra_mirror(url)
+                && let Ok(body) = get(&mirror)
+            {
+                return Ok(body);
+            }
             for mirror in mirror_urls(url) {
                 if let Ok(body) = get(&mirror) {
                     return Ok(body);

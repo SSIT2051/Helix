@@ -11,6 +11,7 @@ use gpui::{
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::hydra_library::{self as library, Cache, Review, Reviews, Source};
+use hydra_core::yamata_sources::{self, Source as YamataSource};
 
 use crate::app::{self, tr, tr_count, tr_with};
 use crate::components::text_field::{FieldTheme, text_field, text_state};
@@ -29,14 +30,25 @@ const COLLECTIONS: [(&str, &str); 7] = [
     ("nsfw", "hydra_library.nsfw"),
 ];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Provider {
+    Hydra,
+    Yamata,
+}
+
 pub struct HydraLibraryPage {
     cache: Cache,
     collection: &'static str,
+    provider: Provider,
     search: Entity<EditableTextState>,
     selected: Option<Source>,
     reviews: Option<Reviews>,
     loading: bool,
     syncing: bool,
+    yamata: Vec<YamataSource>,
+    yamata_loading: bool,
+    yamata_error: Option<String>,
+    yamata_busy: Option<String>,
     busy_add: Option<i64>,
     copied: Option<i64>,
     error: Option<String>,
@@ -67,11 +79,16 @@ impl HydraLibraryPage {
         let mut page = HydraLibraryPage {
             cache: Cache::default(),
             collection: "all",
+            provider: Provider::Hydra,
             search,
             selected: None,
             reviews: None,
             loading: true,
             syncing: false,
+            yamata: Vec::new(),
+            yamata_loading: false,
+            yamata_error: None,
+            yamata_busy: None,
             busy_add: None,
             copied: None,
             error: None,
@@ -79,12 +96,119 @@ impl HydraLibraryPage {
             _sub: sub,
         };
         page.load(cx);
+        page.load_yamata(cx);
         page
     }
 
     pub fn on_enter(&mut self, cx: &mut Context<Self>) {
         self.scroll.reset();
         self.load(cx);
+        if self.yamata.is_empty() && !self.yamata_loading {
+            self.load_yamata(cx);
+        }
+    }
+
+    fn load_yamata(&mut self, cx: &mut Context<Self>) {
+        self.yamata_loading = true;
+        self.yamata_error = None;
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "yamata-sources",
+            yamata_sources::fetch_index,
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.yamata_loading = false;
+                    match result {
+                        Ok(sources) => page.yamata = sources,
+                        Err(error) => page.yamata_error = Some(error),
+                    }
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn add_all_yamata(&mut self, cx: &mut Context<Self>) {
+        if self.yamata_busy.is_some() || self.yamata.is_empty() {
+            return;
+        }
+        let urls: Vec<String> = self
+            .yamata
+            .iter()
+            .map(|source| source.url.clone())
+            .collect();
+        self.yamata_busy = Some("all".into());
+        let db = app::db();
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "yamata-source-add-all",
+            move || {
+                let mut added = 0usize;
+                let mut failed = 0usize;
+                for url in urls {
+                    match hydra_core::local_sources::add_feed(&db, &url) {
+                        Ok(_) => added += 1,
+                        Err(error) => {
+                            failed += 1;
+                            log::warn!("Yamata source {url}: {error}");
+                        }
+                    }
+                }
+                (added, failed)
+            },
+            move |(added, failed), cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.yamata_busy = None;
+                    if added > 0 {
+                        toast::success(
+                            tr_count("hydra_library.yamata_added_many", added as f64, &[]),
+                            cx,
+                        );
+                    }
+                    if failed > 0 {
+                        toast::error(
+                            tr_count("hydra_library.yamata_add_failed", failed as f64, &[]),
+                            cx,
+                        );
+                    }
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn add_yamata(&mut self, source: &YamataSource, cx: &mut Context<Self>) {
+        if self.yamata_busy.is_some() {
+            return;
+        }
+        let url = source.url.clone();
+        self.yamata_busy = Some(url.clone());
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "yamata-source-add",
+            move || hydra_core::local_sources::add_feed(&app::db(), &url),
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.yamata_busy = None;
+                    match result {
+                        Ok(_) => toast::success(tr("hydra_library.yamata_added"), cx),
+                        Err(error) => {
+                            page.error = Some(
+                                tr_with(
+                                    "hydra_library.install_failed",
+                                    &[("error", hydra_i18n::Arg::from(error))],
+                                )
+                                .to_string(),
+                            )
+                        }
+                    }
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
     }
 
     pub fn close(&mut self) {}
@@ -180,7 +304,18 @@ impl HydraLibraryPage {
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "hydra-library-add",
-            move || hydra_core::local_sources::add_feed(&app::db(), &url),
+            move || {
+                let db = app::db();
+                match hydra_core::download_sources_add::add(&db, &app::api(), &url, false) {
+                    Ok(_) => Ok(()),
+                    Err(error) => {
+                        log::warn!(
+                            "Hydra API refused the library source, adding it locally: {error}"
+                        );
+                        hydra_core::local_sources::add_feed(&db, &url).map(|_| ())
+                    }
+                }
+            },
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     page.busy_add = None;
@@ -346,8 +481,234 @@ impl HydraLibraryPage {
             .into_any_element()
     }
 
+    fn row_yamata(
+        &self,
+        index: usize,
+        source: &YamataSource,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let url = source.url.clone();
+        let busy = self.yamata_busy.as_deref() == Some(url.as_str());
+        let title = if source.title.trim().is_empty() {
+            url.clone()
+        } else {
+            source.title.clone()
+        };
+        let tags = source.tags.join(" · ");
+        let description = source.description.clone();
+        let add_source = source.clone();
+        div()
+            .id(SharedString::from(format!("yamata-source-{index}")))
+            .w_full()
+            .p(px(12.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(white(0.08))
+            .bg(white(0.03))
+            .hover(|style| style.bg(white(0.05)))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(42.))
+                            .text_size(px(11.))
+                            .text_color(hex(theme::MUTED))
+                            .child(format!("#{}", index + 1)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(3.))
+                            .min_w(px(0.))
+                            .child(
+                                div()
+                                    .text_size(px(15.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(hex(theme::BODY))
+                                    .child(title),
+                            )
+                            .when(!tags.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(hex(theme::MUTED))
+                                        .child(tags),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(hex(theme::BODY))
+                                    .child(description),
+                            ),
+                    )
+                    .child(
+                        div().flex_none().child(
+                            button(
+                                SharedString::from(format!("yamata-add-{index}")),
+                                ButtonTheme::Primary,
+                            )
+                            .small(true)
+                            .disabled(self.yamata_busy.is_some())
+                            .label(if busy {
+                                tr("hydra_library.adding")
+                            } else {
+                                tr("hydra_library.add")
+                            })
+                            .on_click(cx.listener(
+                                move |page: &mut Self, _, _, cx| {
+                                    cx.stop_propagation();
+                                    page.add_yamata(&add_source, cx)
+                                },
+                            )),
+                        ),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn yamata_list(&self, cx: &mut Context<Self>) -> AnyElement {
+        let query = self.query(cx);
+        let filtered: Vec<&YamataSource> = self
+            .yamata
+            .iter()
+            .filter(|source| {
+                query.is_empty()
+                    || source.title.to_lowercase().contains(&query)
+                    || source.description.to_lowercase().contains(&query)
+            })
+            .collect();
+        let body: AnyElement = if self.yamata_loading && self.yamata.is_empty() {
+            div()
+                .py(px(60.))
+                .flex()
+                .justify_center()
+                .text_color(hex(theme::MUTED))
+                .child(tr("hydra_library.loading"))
+                .into_any_element()
+        } else if let Some(error) = &self.yamata_error {
+            div()
+                .py(px(40.))
+                .flex()
+                .justify_center()
+                .text_color(hex(theme::MUTED))
+                .child(tr_with(
+                    "hydra_library.yamata_failed",
+                    &[("error", hydra_i18n::Arg::from(error.clone()))],
+                ))
+                .into_any_element()
+        } else if filtered.is_empty() {
+            div()
+                .py(px(60.))
+                .flex()
+                .justify_center()
+                .text_color(hex(theme::MUTED))
+                .child(tr("hydra_library.yamata_empty"))
+                .into_any_element()
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .children(
+                    filtered
+                        .iter()
+                        .enumerate()
+                        .map(|(index, source)| self.row_yamata(index, source, cx))
+                        .collect::<Vec<_>>(),
+                )
+                .into_any_element()
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(14.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(hex(theme::BODY))
+                            .child(tr("hydra_library.provider_yamata")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(hex(theme::MUTED))
+                            .child(format!(
+                                "{} · {}",
+                                filtered.len(),
+                                tr("hydra_library.title")
+                            )),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        button("yamata-add-all", ButtonTheme::Outline)
+                            .small(true)
+                            .disabled(self.yamata_busy.is_some() || self.yamata.is_empty())
+                            .label(tr("hydra_library.yamata_add_all"))
+                            .on_click(
+                                cx.listener(|page: &mut Self, _, _, cx| page.add_all_yamata(cx)),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .text_color(hex(theme::MUTED))
+                    .child(tr("hydra_library.yamata_description")),
+            )
+            .child(body)
+            .into_any_element()
+    }
+
     fn list(&self, cx: &mut Context<Self>) -> AnyElement {
         let filtered = self.filtered(cx);
+        let provider_tabs = [
+            (Provider::Hydra, "hydra_library.provider_hydra"),
+            (Provider::Yamata, "hydra_library.provider_yamata"),
+        ]
+        .into_iter()
+        .map(|(id, key)| {
+            let active = self.provider == id;
+            div()
+                .id(SharedString::from(format!(
+                    "hydra-provider-{}",
+                    match id {
+                        Provider::Hydra => "hydra",
+                        Provider::Yamata => "yamata",
+                    }
+                )))
+                .px(px(12.))
+                .py(px(6.))
+                .rounded(px(8.))
+                .cursor_pointer()
+                .text_size(px(12.))
+                .text_color(if active {
+                    hex(theme::BODY)
+                } else {
+                    hex(theme::MUTED)
+                })
+                .bg(if active { white(0.08) } else { white(0.0) })
+                .hover(|style| style.bg(white(0.06)))
+                .on_click(cx.listener(move |page: &mut Self, _, _, cx| {
+                    page.provider = id;
+                    page.selected = None;
+                    page.error = None;
+                    cx.notify();
+                }))
+                .child(tr(key))
+                .into_any_element()
+        });
         let tabs = COLLECTIONS.iter().map(|(id, key)| {
             let id = *id;
             let active = self.collection == id;
@@ -372,6 +733,11 @@ impl HydraLibraryPage {
                 .child(tr(key))
                 .into_any_element()
         });
+        let site = if self.provider == Provider::Yamata {
+            "https://yamata-launcher.gregoryc.dev/"
+        } else {
+            library::WEBSITE
+        };
         let header = div()
             .flex()
             .flex_col()
@@ -389,23 +755,40 @@ impl HydraLibraryPage {
                     )))
                     .child(
                         button("hydra-library-refresh", ButtonTheme::Outline)
-                            .disabled(self.syncing)
-                            .label(if self.syncing {
+                            .disabled(self.syncing || self.yamata_loading)
+                            .label(if self.syncing || self.yamata_loading {
                                 tr("hydra_library.loading")
                             } else {
                                 tr("hydra_library.refresh")
                             })
-                            .on_click(cx.listener(|page: &mut Self, _, _, cx| page.load(cx))),
+                            .on_click(cx.listener(
+                                |page: &mut Self, _, _, cx| match page.provider {
+                                    Provider::Hydra => page.load(cx),
+                                    Provider::Yamata => page.load_yamata(cx),
+                                },
+                            )),
                     )
                     .child(
                         button("hydra-library-site", ButtonTheme::Outline)
                             .label(tr("hydra_library.open_website"))
-                            .on_click(|_, _, _| {
-                                crate::services::checkout::open_external(library::WEBSITE)
+                            .on_click(move |_, _, _| {
+                                crate::services::checkout::open_external(site)
                             }),
                     ),
             )
-            .child(div().flex().flex_wrap().gap(px(6.)).children(tabs));
+            .child(div().flex().flex_wrap().gap(px(6.)).children(provider_tabs))
+            .when(self.provider == Provider::Hydra, |d| {
+                d.child(div().flex().flex_wrap().gap(px(6.)).children(tabs))
+            });
+        if self.provider == Provider::Yamata {
+            return div()
+                .flex()
+                .flex_col()
+                .gap(px(14.))
+                .child(header)
+                .child(self.yamata_list(cx))
+                .into_any_element();
+        }
         let body: AnyElement = if self.loading && self.cache.sources.is_empty() {
             div()
                 .py(px(60.))

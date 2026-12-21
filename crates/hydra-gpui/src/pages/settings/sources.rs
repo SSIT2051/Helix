@@ -61,6 +61,14 @@ fn stored_sources() -> Vec<Value> {
     list
 }
 
+/// Yamata feeds are parsed locally; Hydra URLs go through the Hydra API so
+/// the service does the fetching, matching and Cloudflare handling.
+fn is_yamata_url(url: &str) -> bool {
+    url.contains("lucent-toffee-6b6d8f.netlify.app")
+        || url.contains("yamata-launcher-links")
+        || url.contains("yamata")
+}
+
 /// An absolute http(s) URL: a host with a dot (or localhost), no spaces.
 fn valid_url(url: &str) -> bool {
     let Some((scheme, rest)) = url.split_once("://") else {
@@ -345,17 +353,30 @@ impl SettingsPage {
             return;
         }
         a.busy = true;
-        let db = app::db();
+        let (db, api) = (app::db(), app::api());
+        let subscribed = Self::subscribed(cx);
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "sources-add",
-            move || hydra_core::local_sources::add_source(&db, &url),
+            move || {
+                // Hydra's own flow: the service fetches and matches the feed.
+                // If it refuses the URL, fall back to the local indexer.
+                if !is_yamata_url(&url) {
+                    match hydra_core::download_sources_add::add(&db, &api, &url, subscribed) {
+                        Ok(_) => return Ok(()),
+                        Err(error) => {
+                            log::warn!("Hydra API refused the source, adding it locally: {error}");
+                        }
+                    }
+                }
+                hydra_core::local_sources::add_source(&db, &url).map(|_| ())
+            },
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if let Some(a) = page.add_source.as_mut() {
                         a.busy = false;
                         match result {
-                            Ok(_) => a.anim.close(),
+                            Ok(()) => a.anim.close(),
                             Err(error) => {
                                 log::error!("Failed to add download source: {error}");
                                 a.error = Some(SharedString::from(error))
@@ -718,6 +739,15 @@ impl SettingsPage {
                             .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
                                 page.import_source_json(cx)
                             })),
+                    )
+                    .child(
+                        button("sources-browse", ButtonTheme::Outline)
+                            .disabled(busy)
+                            .glyph("cloud", 16.)
+                            .label(tr("settings.browse_download_sources"))
+                            .on_click(|_, _, cx| {
+                                crate::shell::navigate("/hydra-library", cx)
+                            }),
                     )
                     .child(
                         button("sources-add", ButtonTheme::Outline)

@@ -227,7 +227,8 @@
     "classics_hero_layout_open_settings": "Open settings",
     "custom_assets_not_sync": "Your custom artwork will not be synced with your account.",
     "hydra_library": "Hydra Library",
-    "community": "Community"
+    "community": "Community",
+    "sources": "Sources"
   },
   "header": {
     "update_restart_short": "Restart",
@@ -1537,7 +1538,7 @@
     "save_changes": "Save changes",
     "changes_saved": "Changes successfully saved",
     "changes_save_failed": "Couldn't save your changes",
-    "download_sources_description": "Helix fetches and indexes these sources on this device. Add a normal site link (for example https://example.com), a Hydra or Yamata .json feed, or import a custom JSON file. Helix crawls site links and matches Hydra, Yamata and custom sources locally.",
+    "download_sources_description": "Add Hydra or Yamata sources. Hydra sources are matched by the Hydra service; Yamata and custom JSON feeds are indexed locally.",
     "local_profile": "Local profile",
     "local_profile_description": "A name, avatar and banner kept on this device. You do not need an account, and nothing is uploaded.",
     "local_profile_name": "Display name",
@@ -1580,8 +1581,8 @@
     "download_count_zero": "No download options",
     "download_count_one": "{{countFormatted}} download option",
     "download_count_other": "{{countFormatted}} download options",
-    "download_source_url": "Site link or JSON source URL",
-    "add_download_source_description": "Paste a site root, a .json feed, or a page with direct download links. Helix reads and indexes it on this device.",
+    "download_source_url": "Source URL",
+    "add_download_source_description": "Paste a Hydra or Yamata source URL. Hydra sources are registered with the Hydra service; Yamata and custom JSON feeds are indexed on this device.",
     "download_source_up_to_date": "Up-to-date",
     "download_source_errored": "Errored",
     "download_source_pending_matching": "Updating soon",
@@ -1602,7 +1603,7 @@
     "button_delete_all_sources": "Remove all",
     "added_download_source": "Added download source",
     "download_sources_synced": "All download sources are synced",
-    "insert_valid_json_url": "Paste a site link or a JSON source URL",
+    "insert_valid_json_url": "Paste a Hydra or Yamata source URL",
     "found_download_option_zero": "No download option found",
     "found_download_option_one": "Found {{countFormatted}} download option",
     "found_download_option_other": "Found {{countFormatted}} download options",
@@ -2303,7 +2304,7 @@
     "download_source_local": "Indexed locally",
     "low_power_indexing": "Low-power indexing (slower, fewer pages)",
     "ignore_robots": "Ignore robots.txt (only on sites you own)",
-    "download_source_url_hint": "Paste a Hydra or Yamata source JSON, or a source index (Hydra library or Yamata download-sources.json). Site crawling is disabled.",
+    "download_source_url_hint": "Hydra and Yamata source URLs and source indexes are supported. Site crawling is disabled.",
     "cloud_save_gdrive": "Google Drive",
     "cloud_save_onedrive": "OneDrive",
     "cloud_save_dropbox": "Dropbox",
@@ -2317,7 +2318,8 @@
     "cloud_save_oauth_secret_saved": "OAuth client secret (leave blank to keep the saved one)",
     "cloud_save_oauth_hint": "Create a desktop app in the provider’s developer console and paste its client ID. Redirect URI: Google http://127.0.0.1:53682/oauth2callback, OneDrive http://localhost:53683/oauth2callback, Dropbox http://localhost:53684/oauth2callback.",
     "helix_red_theme": "Helix Red",
-    "helix_white_theme": "Helix White"
+    "helix_white_theme": "Helix White",
+    "browse_download_sources": "Browse sources"
   },
   "notifications": {
     "download_complete": "Download complete",
@@ -4172,21 +4174,17 @@
     "sort_new": "Newest",
     "sort_rating": "Best rated",
     "sort_games": "Most games",
-    "own_site_title": "Use a site you have permission to index",
-    "own_site_body": "Helix crawls that site directly, finds its game links, and keeps the result on your machine. No third-party source is needed.",
-    "own_site_action": "Add your site"
-  }
-,
-  "auth_choice": {
-    "title": "Sign in or stay local",
-    "description": "Helix works without an account. Choose what you want to use.",
-    "helix": "Helix account",
-    "helix_hint": "Community, the global chart, reviews and a profile you can customize.",
-    "hydra": "Hydra account",
-    "hydra_hint": "Keep your Hydra achievements, playtime, cloud saves and friends.",
-    "local": "Continue without an account",
-    "local_hint": "Use a local profile with your own name, avatar and banner. Everything stays on this device.",
-    "local_action": "Edit local profile",
-    "continue": "Not now"
+    "own_site_title": "Use your own source feed",
+    "own_site_body": "Publish a Hydra or Yamata JSON feed, or a page that links one, and add it here. It stays on your machine.",
+    "own_site_action": "Add your source",
+    "provider_hydra": "Hydra sources",
+    "provider_yamata": "Yamata sources",
+    "yamata_description": "Game and ROM sources from the Yamata Launcher community.",
+    "yamata_empty": "No Yamata sources found.",
+    "yamata_failed": "Could not load the Yamata source list: {{error}}",
+    "yamata_added": "Yamata source added",
+    "yamata_add_all": "Add all",
+    "yamata_added_many": "{{count}} Yamata sources added",
+    "yamata_add_failed": "{{count}} Yamata sources could not be added"
   }
 }
