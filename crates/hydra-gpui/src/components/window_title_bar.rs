@@ -1,4 +1,4 @@
-//! The frameless Linux windows' 34px title bar with "Hydra" and the
+//! The frameless Linux windows' 34px title bar with "Helix" and the
 //! minimize / close controls (46px each; background and color eased
 //! 200ms). The rest of the bar drags the window.
 
@@ -120,7 +120,7 @@ pub fn window_title_bar(
                         .text_size(px(theme::SMALL_SIZE))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(hex(theme::MUTED))
-                        .child("Hydra"),
+                        .child("Helix"),
                 ),
         )
         .child(

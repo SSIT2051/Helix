@@ -1105,7 +1105,7 @@ impl Sidebar {
                     )
                     .on_click(cx.listener(move |this: &mut Sidebar, _, _, cx| {
                         if !crate::app::session(cx).read(cx).signed_in {
-                            crate::services::auth_choice::open(cx);
+                            crate::services::auth::sign_in(cx);
                             return;
                         }
                         this.toggle_menu(!this.menu_open, cx);

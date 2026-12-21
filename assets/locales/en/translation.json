@@ -2303,7 +2303,7 @@
     "download_source_local": "Indexed locally",
     "low_power_indexing": "Low-power indexing (slower, fewer pages)",
     "ignore_robots": "Ignore robots.txt (only on sites you own)",
-    "download_source_url_hint": "A site link is crawled on this PC. A .json link is read as a ready-made source. No Helix server is involved.",
+    "download_source_url_hint": "Paste a Hydra or Yamata source JSON, or a source index (Hydra library or Yamata download-sources.json). Site crawling is disabled.",
     "cloud_save_gdrive": "Google Drive",
     "cloud_save_onedrive": "OneDrive",
     "cloud_save_dropbox": "Dropbox",

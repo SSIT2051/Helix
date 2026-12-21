@@ -11,7 +11,6 @@ use gpui::{
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::hydra_library::{self as library, Cache, Review, Reviews, Source};
-use hydra_core::local_sources::{CrawlOptions, CrawlProfile};
 
 use crate::app::{self, tr, tr_count, tr_with};
 use crate::components::text_field::{FieldTheme, text_field, text_state};
@@ -181,13 +180,7 @@ impl HydraLibraryPage {
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "hydra-library-add",
-            move || {
-                hydra_core::local_sources::add_with(
-                    &app::db(),
-                    &url,
-                    CrawlOptions::for_profile(CrawlProfile::Low),
-                )
-            },
+            move || hydra_core::local_sources::add_feed(&app::db(), &url),
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     page.busy_add = None;

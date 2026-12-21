@@ -560,7 +560,7 @@ impl Render for TitleBar {
                         let before = apply::generated(slot::TITLE_BAR_TITLE, Before);
                         let after = apply::generated(slot::TITLE_BAR_TITLE, After);
                         // a theme that decorates the h4 (its own logo in a
-                        // ::before) styles a "Hydra" title text, not the
+                        // ::before) styles a "Helix" title text, not the
                         // mark: the text, so the logo isn't doubled
                         let as_text =
                             self.cloud_mark.is_none() && (before.is_some() || after.is_some());
@@ -580,7 +580,7 @@ impl Render for TitleBar {
                                             .text_color(white(1.0))
                                             .map(|d| apply::text(d, slot::TITLE_BAR_TITLE))
                                             .when(title_hidden, |d| d.hidden())
-                                            .child("Hydra"),
+                                            .child("Helix"),
                                     )
                                 })
                                 .when(!as_text, |d| {

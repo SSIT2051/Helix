@@ -76,7 +76,7 @@ export interface HydraMarkProps {
 }
 
 /**
- * The desktop app's title bar mark: the Hydra logo, white, or for Hydra Cloud filled
+ * The desktop app's title bar mark: the Helix logo, white, or for Helix Cloud filled
  * with five soft blobs drifting on 7-14 second loops under a faint glow. It
  * holds still while the tab is hidden and with reduced motion.
  */
@@ -133,7 +133,7 @@ export function HydraMark({ cloud = false, width = 24 }: HydraMarkProps) {
       height={height}
       viewBox={`0 0 ${LOGO_WIDTH} ${LOGO_HEIGHT}`}
       role="img"
-      aria-label="Hydra"
+      aria-label="Helix"
     >
       {cloud ? (
         <>

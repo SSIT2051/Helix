@@ -841,6 +841,42 @@ fn get_page(url: &str, max_bytes: usize) -> Result<String, String> {
     get_limited(url, max_bytes, crawl_client()?)
 }
 
+/// Hydra's own source host now answers non-browser clients with a Cloudflare
+/// challenge. The same feeds are mirrored on GitHub, so fall back to those.
+fn mirror_urls(url: &str) -> Vec<String> {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return Vec::new();
+    };
+    if parsed.host_str() != Some("hydralinks.cloud") {
+        return Vec::new();
+    }
+    let Some(name) = parsed.path().strip_prefix("/sources/") else {
+        return Vec::new();
+    };
+    if name.is_empty() || name.contains('/') || !name.ends_with(".json") {
+        return Vec::new();
+    }
+    vec![
+        format!("https://raw.githubusercontent.com/voip1337/hydralinks-backup/main/{name}"),
+        format!("https://raw.githubusercontent.com/ArnamentGames/HydraLinks/main/{name}"),
+        format!("https://raw.githubusercontent.com/nexuslinksfast/worker-nexus/main/public/{name}"),
+    ]
+}
+
+fn get_source(url: &str) -> Result<String, String> {
+    match get(url) {
+        Ok(body) => Ok(body),
+        Err(error) => {
+            for mirror in mirror_urls(url) {
+                if let Ok(body) = get(&mirror) {
+                    return Ok(body);
+                }
+            }
+            Err(error)
+        }
+    }
+}
+
 fn parse_body(body: &str, url: &str) -> Result<Feed, String> {
     match serde_json::from_str(body) {
         Ok(value) => parse(value, url),
@@ -851,7 +887,7 @@ fn parse_body(body: &str, url: &str) -> Result<Feed, String> {
 
 /// Fetch and parse a feed from a public http(s) URL on this machine.
 pub fn fetch(url: &str) -> Result<Feed, String> {
-    parse_body(&get(url)?, url)
+    parse_body(&get_source(url)?, url)
 }
 
 /// Whether the URL is a site root, which is indexed as a whole site.
@@ -1611,7 +1647,7 @@ fn load(
 ) -> Result<Feed, String> {
     let body = match first_body {
         Some(body) => body.to_string(),
-        None => get(url)?,
+        None => get_source(url)?,
     };
     if body.contains('<') {
         if let Some(feed) = embedded_feed(&body, url) {
@@ -1637,12 +1673,84 @@ pub fn add(db: &Db, url: &str) -> Result<String, String> {
     add_with(db, url, CrawlOptions::default())
 }
 
+/// Fetch a JSON feed (or a page that links one) without crawling the site.
+pub fn add_feed(db: &Db, url: &str) -> Result<String, String> {
+    if let Some(existing) = existing_local(db, url) {
+        return Ok(existing);
+    }
+    let body = get_source(url)?;
+    if body.contains('<') {
+        if let Some(feed) = embedded_feed(&body, url) {
+            return store_feed(db, url, feed, false, CrawlOptions::default());
+        }
+        if let Some(feed_url) = feed_link(&body, url).or_else(|| well_known_feed(url))
+            && let Ok(feed) = fetch(&feed_url)
+        {
+            return store_feed(db, url, feed, false, CrawlOptions::default());
+        }
+        return Err(format!("fetch {url}: not a JSON source"));
+    }
+    let feed = parse_body(&body, url)?;
+    store_feed(db, url, feed, false, CrawlOptions::default())
+}
+
+/// A list of sources (Hydra's `/sources` response or a Yamata
+/// `download-sources.json`) whose entries point at JSON feeds.
+fn source_index(value: &Value) -> Option<Vec<String>> {
+    let list = match value {
+        Value::Array(list) => list,
+        Value::Object(map) => map.get("sources")?.as_array()?,
+        _ => return None,
+    };
+    let urls: Vec<String> = list
+        .iter()
+        .filter_map(|item| item.get("url").and_then(Value::as_str))
+        .filter(|url| {
+            (url.starts_with("http://") || url.starts_with("https://"))
+                && (url.ends_with(".json") || url.contains(".json?"))
+        })
+        .map(str::to_string)
+        .collect();
+    (!urls.is_empty()).then_some(urls)
+}
+
+/// Add one feed, or every feed listed by a Hydra/Yamata source index.
+pub fn add_source(db: &Db, url: &str) -> Result<usize, String> {
+    if existing_local(db, url).is_some() {
+        return Ok(1);
+    }
+    let body = get_source(url)?;
+    if let Ok(value) = serde_json::from_str::<Value>(&body)
+        && let Some(urls) = source_index(&value)
+    {
+        let mut added = 0;
+        let mut last_error = None;
+        for feed_url in urls {
+            match add_feed(db, &feed_url) {
+                Ok(_) => added += 1,
+                Err(error) => last_error = Some(error),
+            }
+        }
+        if added > 0 {
+            return Ok(added);
+        }
+        return Err(last_error.unwrap_or_else(|| "the source index is empty".into()));
+    }
+    if body.contains('<') {
+        add_feed(db, url)?;
+        return Ok(1);
+    }
+    let feed = parse_body(&body, url)?;
+    store_feed(db, url, feed, false, CrawlOptions::default())?;
+    Ok(1)
+}
+
 /// [`add`] with a specific resource budget.
 pub fn add_with(db: &Db, url: &str, options: CrawlOptions) -> Result<String, String> {
     if let Some(existing) = existing_local(db, url) {
         return Ok(existing);
     }
-    let body = get(url)?;
+    let body = get_source(url)?;
     if body.contains('<') {
         if let Some(feed) = embedded_feed(&body, url) {
             return store_feed(db, url, feed, false, options);
@@ -1944,6 +2052,35 @@ mod tests {
             "007 Shitou - The Duel",
             "007 Shitou - The Duel (Japan) (En)"
         ));
+    }
+
+    #[test]
+    fn reads_a_yamata_source_index() {
+        let urls = source_index(&json!([
+            { "title": "Archive.org", "url": "https://example.com/downloads/archive.json" },
+            { "title": "LoLRoms", "url": "https://example.com/downloads/lolroms.json" },
+        ]))
+        .unwrap();
+        assert_eq!(urls.len(), 2);
+    }
+
+    #[test]
+    fn reads_a_hydra_library_response() {
+        let urls = source_index(&json!({
+            "sources": [
+                { "id": 5, "title": "FitGirl", "url": "https://hydralinks.cloud/sources/fitgirl.json" }
+            ],
+            "totalPages": 1
+        }))
+        .unwrap();
+        assert_eq!(urls, vec!["https://hydralinks.cloud/sources/fitgirl.json"]);
+    }
+
+    #[test]
+    fn mirrors_hydralinks_feeds() {
+        let mirrors = mirror_urls("https://hydralinks.cloud/sources/fitgirl.json");
+        assert!(mirrors[0].ends_with("/voip1337/hydralinks-backup/main/fitgirl.json"));
+        assert!(mirror_urls("https://example.com/fitgirl.json").is_empty());
     }
 
     #[test]

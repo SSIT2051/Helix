@@ -10,14 +10,12 @@ use gpui::{
 };
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::api::Options;
-use hydra_core::local_sources::{CrawlOptions, CrawlProfile};
 use hydra_db::keys;
 use serde_json::Value;
 
 use super::SettingsPage;
 use crate::app::{self, tr};
 use crate::assets::icon;
-use crate::components::checkbox::checkbox;
 use crate::components::modal::{self, Confirm, ModalAnim, ModalSpec, modal_frame};
 use crate::components::text_field::{FieldTheme, text_field, text_state};
 use crate::components::{ButtonTheme, button, toast};
@@ -30,9 +28,6 @@ pub struct AddSource {
     field: Entity<EditableTextState>,
     error: Option<SharedString>,
     busy: bool,
-    crawl: bool,
-    ignore_robots: bool,
-    low_power: bool,
     _sub: gpui::Subscription,
 }
 
@@ -318,9 +313,6 @@ impl SettingsPage {
             field,
             error: None,
             busy: false,
-            crawl: false,
-            ignore_robots: false,
-            low_power: false,
             _sub: sub,
         });
         cx.notify();
@@ -353,33 +345,19 @@ impl SettingsPage {
             return;
         }
         a.busy = true;
-        let crawl =
-            a.crawl || (hydra_core::local_sources::is_root(&url) && !url.ends_with(".json"));
-        let profile = if a.low_power {
-            CrawlProfile::Low
-        } else {
-            CrawlProfile::Auto
-        };
-        let options = CrawlOptions::for_profile(profile).with_ignore_robots(a.ignore_robots);
         let db = app::db();
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "sources-add",
-            move || {
-                if crawl {
-                    hydra_core::local_sources::index_site(&db, &url, options).map(|_| ())
-                } else {
-                    hydra_core::local_sources::add_with(&db, &url, options).map(|_| ())
-                }
-            },
+            move || hydra_core::local_sources::add_source(&db, &url),
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if let Some(a) = page.add_source.as_mut() {
                         a.busy = false;
                         match result {
-                            Ok(()) => a.anim.close(),
+                            Ok(_) => a.anim.close(),
                             Err(error) => {
-                                log::error!("Failed to index download source: {error}");
+                                log::error!("Failed to add download source: {error}");
                                 a.error = Some(SharedString::from(error))
                             }
                         }
@@ -425,60 +403,6 @@ impl SettingsPage {
                     .text_size(px(11.67))
                     .text_color(hex(theme::MUTED))
                     .child(tr("settings.download_source_url_hint")),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .child(
-                        checkbox(
-                            "add-source-crawl",
-                            a.crawl,
-                            tr("settings.index_whole_site"),
-                            a.busy,
-                        )
-                        .on_click(cx.listener(
-                            |page: &mut SettingsPage, _, _, cx| {
-                                if let Some(a) = page.add_source.as_mut() {
-                                    a.crawl = !a.crawl;
-                                }
-                                cx.notify();
-                            },
-                        )),
-                    )
-                    .child(
-                        checkbox(
-                            "add-source-low-power",
-                            a.low_power,
-                            tr("settings.low_power_indexing"),
-                            a.busy,
-                        )
-                        .on_click(cx.listener(
-                            |page: &mut SettingsPage, _, _, cx| {
-                                if let Some(a) = page.add_source.as_mut() {
-                                    a.low_power = !a.low_power;
-                                }
-                                cx.notify();
-                            },
-                        )),
-                    )
-                    .child(
-                        checkbox(
-                            "add-source-ignore-robots",
-                            a.ignore_robots,
-                            tr("settings.ignore_robots"),
-                            a.busy,
-                        )
-                        .on_click(cx.listener(
-                            |page: &mut SettingsPage, _, _, cx| {
-                                if let Some(a) = page.add_source.as_mut() {
-                                    a.ignore_robots = !a.ignore_robots;
-                                }
-                                cx.notify();
-                            },
-                        )),
-                    ),
             )
             .children(a.error.clone().map(|e| {
                 div()

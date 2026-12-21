@@ -910,12 +910,7 @@ impl GamePage {
                                 .transitions(|t| t.opacity(millis(200).with_easing(ease)))
                                 .hover(|s| s.opacity(0.85))
                                 .active(|s| s.opacity(theme::ACTIVE_OPACITY))
-                                .on_click(|_, _, cx| {
-                                    crate::services::auth_window::open(
-                                        crate::services::auth_window::Page::SignIn,
-                                        cx,
-                                    )
-                                })
+                                .on_click(|_, _, cx| crate::services::auth::sign_in(cx))
                                 .child(t("leaderboard.sign_in")),
                         ),
                 ),

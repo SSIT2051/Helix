@@ -166,10 +166,10 @@ thread_local! {
     static WINDOW_TITLE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
-/// The window title: "Hydra — <game>" on a game page with its title, else
-/// "Hydra". Set only when it changes.
+/// The window title: "Helix — <game>" on a game page with its title, else
+/// "Helix". Set only when it changes.
 pub fn set_window_title(game: Option<&str>, window: &mut Window) {
-    let base = "Hydra";
+    let base = "Helix";
     let title = match game.filter(|g| !g.is_empty()) {
         Some(game) => format!("{base} — {game}"),
         None => base.to_string(),
@@ -1538,9 +1538,6 @@ impl Render for Shell {
                     crate::overlay::window_layer(window, crate::overlay::priority::MODAL, feedback)
                 }),
             )
-            .children(crate::services::auth_choice::entity(cx).map(|choice| {
-                crate::overlay::window_layer(window, crate::overlay::priority::MODAL, choice)
-            }))
             .children(crate::components::content_report::entity(cx).map(|report| {
                 crate::overlay::window_layer(window, crate::overlay::priority::MODAL, report)
             }))

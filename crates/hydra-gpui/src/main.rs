@@ -421,7 +421,6 @@ fn main() {
             services::collections::install(cx);
             services::game_menu::init(cx);
             services::features::load(cx);
-            services::auth_choice::install(cx);
             app::start_session(cx);
             services::gamification::install(cx);
             components::gamification::level_up::install(cx);
@@ -498,7 +497,7 @@ fn main() {
             let mut options = WindowOptions::new()
                 .window_bounds(Some(window_bounds))
                 .titlebar(Some(TitlebarOptions {
-                    title: Some("Hydra".into()),
+                    title: Some("Helix".into()),
                     appears_transparent: true,
                     // macOS: the lights centered on the 40px title bar, the
                     // first dot 14px in (the origin is the 16px-tall button

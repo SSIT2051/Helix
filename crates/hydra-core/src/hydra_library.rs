@@ -96,6 +96,8 @@ pub struct Reviews {
 struct SourcesPage {
     #[serde(default)]
     sources: Vec<Source>,
+    #[serde(default, rename = "totalPages")]
+    total_pages: u32,
 }
 
 fn client() -> Result<reqwest::blocking::Client, String> {
@@ -123,14 +125,26 @@ fn get<T: for<'de> Deserialize<'de>>(path: &str) -> Result<T, String> {
 }
 
 pub fn fetch_sources() -> Result<Vec<Source>, String> {
-    let mut page: SourcesPage = get("/sources?page=1&limit=200")?;
-    page.sources.sort_by(|a, b| {
+    // The API rejects limit > 100; page through it instead.
+    const LIMIT: u32 = 100;
+    let mut sources = Vec::new();
+    let mut page_number = 1;
+    loop {
+        let page: SourcesPage = get(&format!("/sources?page={page_number}&limit={LIMIT}"))?;
+        let count = page.sources.len();
+        sources.extend(page.sources);
+        if count < LIMIT as usize || (page.total_pages > 0 && page_number >= page.total_pages) {
+            break;
+        }
+        page_number += 1;
+    }
+    sources.sort_by(|a, b| {
         a.title
             .to_lowercase()
             .cmp(&b.title.to_lowercase())
             .then_with(|| a.id.cmp(&b.id))
     });
-    Ok(page.sources)
+    Ok(sources)
 }
 
 pub fn fetch_reviews(title: &str, page: u32) -> Result<Reviews, String> {
