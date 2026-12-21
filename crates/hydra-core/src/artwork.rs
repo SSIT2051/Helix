@@ -1,12 +1,13 @@
-//! Custom game artwork: SteamGridDB pages from the Hydra API, the artwork
-//! selection record, the custom asset fields and the cloud copies of both.
+//! Custom game artwork: SteamGridDB pages from the SteamGridDB API, the
+//! artwork selection record, the custom asset fields and the cloud copies of
+//! both.
 
 use std::path::{Path, PathBuf};
 
 use hydra_db::{Db, keys};
 use serde_json::{Map, Value, json};
 
-use crate::api::{ApiError, HydraApi, Options};
+use crate::api::{HydraApi, Options};
 use crate::library_actions;
 
 pub const PAGE_SIZE: usize = 50;
@@ -85,67 +86,40 @@ pub struct ArtworkPage {
     pub stale: bool,
 }
 
-/// GET /games/:shop/:objectId/artwork/:kind with the per-kind filters; a
-/// 404 is an empty page.
+/// One page of SteamGridDB artwork, directly from the SteamGridDB API (no
+/// Hydra subscription). The key comes from [`crate::steamgriddb::api_key`].
 pub fn fetch_page(
-    api: &HydraApi,
+    db: &Db,
     shop: &str,
     object_id: &str,
     asset_type: &str,
     page: usize,
-) -> Result<ArtworkPage, ApiError> {
-    let kind = kind(asset_type);
-    let mut query: Vec<(&str, String)> = vec![("nsfw", "false".into())];
-    match kind {
-        "grids" => {
-            query.push(("dimensions", "600x900,342x482,660x930".into()));
-            query.push(("mimes", "image/png,image/jpeg,image/webp".into()));
-        }
-        "heroes" => query.push(("mimes", "image/png,image/jpeg,image/webp".into())),
-        "logos" => query.push(("mimes", "image/png,image/webp".into())),
-        _ => query.push(("mimes", "image/png,image/vnd.microsoft.icon".into())),
-    }
-    query.push(("limit", PAGE_SIZE.to_string()));
-    query.push(("page", page.to_string()));
-    let (body, cache) = match api.get_with_header(
-        &format!("/games/{shop}/{object_id}/artwork/{kind}"),
-        &query,
-        "x-hydra-cache",
-        Options::default(),
-    ) {
-        Ok(answer) => answer,
-        Err(ApiError::Status { status: 404, .. }) => {
-            return Ok(ArtworkPage {
-                items: Vec::new(),
-                has_more: false,
-                stale: false,
-            });
-        }
-        Err(error) => return Err(error),
+) -> Result<ArtworkPage, String> {
+    let key = crate::steamgriddb::api_key(db)
+        .ok_or("SteamGridDB API key is not set (Settings > Artwork)")?;
+    let client = crate::steamgriddb::http_client();
+    let source = crate::steamgriddb::Live::new(&client, key);
+    let title = crate::steamgriddb::title(db, shop, object_id).unwrap_or_default();
+    let game_id = crate::steamgriddb::game_id(&source, shop, object_id, &title)?;
+    let kind = match asset_type {
+        "grid" => "grid",
+        "hero" => "hero",
+        "logo" => "logo",
+        _ => "icon",
     };
-    let items: Vec<ArtworkItem> = body
-        .get("data")
-        .and_then(Value::as_array)
-        .map(|list| {
-            list.iter()
-                .filter_map(|item| {
-                    Some(ArtworkItem {
-                        id: item.get("id")?.as_i64()?,
-                        url: item.get("url")?.as_str()?.to_string(),
-                        thumb: item
-                            .get("thumb")
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_string(),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let page_data = crate::steamgriddb::fetch_page(&source, game_id, kind, page, true)?;
     Ok(ArtworkPage {
-        has_more: items.len() == PAGE_SIZE,
-        items,
-        stale: cache.as_deref() == Some("stale"),
+        has_more: page_data.has_more,
+        stale: false,
+        items: page_data
+            .items
+            .into_iter()
+            .map(|item| ArtworkItem {
+                id: item.id,
+                url: item.url,
+                thumb: item.thumb,
+            })
+            .collect(),
     })
 }
 

@@ -196,8 +196,8 @@ impl CustomizationState {
         self.grid.has_more = false;
         self.grid.loading = false;
         self.grid.pending_id = None;
-        // signed in only
-        if !crate::app::user_details().is_some_and(|u| u.is_object()) {
+        // SteamGridDB needs its own API key; no Hydra account is involved.
+        if hydra_core::steamgriddb::api_key(&crate::app::db()).is_none() {
             return;
         }
         self.load_page(access, game.shop(), game.object_id());
@@ -210,10 +210,10 @@ impl CustomizationState {
         self.grid.loading = true;
         let (request, page, tab) = (self.grid.request, self.grid.page, self.grid.tab);
         let (shop, object_id) = (shop.to_string(), object_id.to_string());
-        let api = crate::app::api();
+        let db = crate::app::db();
         crate::ui_thread::spawn(
             "bp-settings-artwork-page",
-            move || hydra_core::artwork::fetch_page(&api, &shop, &object_id, tab, page),
+            move || hydra_core::artwork::fetch_page(&db, &shop, &object_id, tab, page),
             move |result, cx| {
                 if let Err(error) = &result {
                     log::error!("Failed to load SteamGridDB artwork: {error}");
@@ -754,7 +754,7 @@ impl CustomizationState {
         width: f32,
         window: &mut Window,
     ) -> AnyElement {
-        let signed_in = crate::app::user_details().is_some_and(|u| u.is_object());
+        let has_key = hydra_core::steamgriddb::api_key(&crate::app::db()).is_some();
         let hint = |key: &str| {
             div()
                 .text_size(px(14.))
@@ -762,10 +762,10 @@ impl CustomizationState {
                 .child(crate::big_picture::components::exact(&tr(key)))
                 .into_any_element()
         };
-        if !signed_in {
+        if !has_key {
             return div()
                 .mt(px(16.))
-                .child(hint("big_picture.steamgriddb_sign_in_required"))
+                .child(hint("sidebar.steamgriddb_api_key_required"))
                 .into_any_element();
         }
         let tab = self.tab;

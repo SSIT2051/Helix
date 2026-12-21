@@ -6,6 +6,7 @@ mod appearance;
 mod cloud_save;
 pub(crate) mod compat;
 mod debrid;
+mod discord;
 pub(crate) mod emulation;
 pub(crate) mod emulator_detail;
 mod emulator_setup;
@@ -59,6 +60,7 @@ fn categories(cx: &gpui::App) -> Vec<(&'static str, SharedString, &'static str)>
         ("downloads", tr("settings.downloads"), ""),
         ("download_sources", tr("settings.download_sources"), ""),
         ("cloud_save", tr("settings.cloud_save"), ""),
+        ("discord", tr("settings.discord_category"), ""),
         ("notifications", tr("settings.notifications"), ""),
         ("content_gameplay", tr("settings.content_gameplay"), ""),
     ];
@@ -85,6 +87,7 @@ fn category_icon(id: &str) -> &'static str {
         "downloads" => "download",
         "download_sources" => "link",
         "cloud_save" => "cloud",
+        "discord" => "comment",
         "notifications" => "bell",
         "content_gameplay" => "play",
         "screenshots" => "camera",
@@ -126,6 +129,7 @@ pub struct SettingsPage {
     max_speed: Entity<EditableTextState>,
     manual_trackers: Entity<EditableTextState>,
     trackers_url: Entity<EditableTextState>,
+    sgdb_key: Entity<EditableTextState>,
     trackers_generation: u64,
     trackers_error: Option<SharedString>,
     volume: u32,
@@ -134,6 +138,7 @@ pub struct SettingsPage {
     volume_generation: u64,
     sources: Vec<Value>,
     cloud: cloud_save::State,
+    discord: discord::State,
     profile: profile::State,
     sources_loaded: bool,
     sources_due_checked: bool,
@@ -166,8 +171,10 @@ impl SettingsPage {
         let max_speed = text_state(cx);
         let manual_trackers = text_state(cx);
         let trackers_url = text_state(cx);
+        let sgdb_key = text_state(cx);
         let speed_focus = max_speed.read(cx).focus_handle(cx);
         let url_focus = trackers_url.read(cx).focus_handle(cx);
+        let sgdb_focus = sgdb_key.read(cx).focus_handle(cx);
         let mut subs = vec![
             // the speed limit is saved when its field loses focus
             cx.on_focus_out(&speed_focus, window, |page: &mut SettingsPage, _, _, cx| {
@@ -185,6 +192,9 @@ impl SettingsPage {
             cx.on_focus_out(&url_focus, window, |page: &mut SettingsPage, _, _, cx| {
                 page.trackers_generation += 1;
                 page.save_trackers_from_form(None, cx);
+            }),
+            cx.on_focus_out(&sgdb_focus, window, |page: &mut SettingsPage, _, _, cx| {
+                page.commit_sgdb_key(cx)
             }),
             cx.observe(&app::session(cx), |_, _, cx| cx.notify()),
             // the Steam card refreshes when the window gets focus
@@ -225,6 +235,7 @@ impl SettingsPage {
             max_speed,
             manual_trackers,
             trackers_url,
+            sgdb_key,
             trackers_generation: 0,
             trackers_error: None,
             volume: 15,
@@ -233,6 +244,7 @@ impl SettingsPage {
             volume_generation: 0,
             sources: Vec::new(),
             cloud: cloud_save::State::new(cx),
+            discord: discord::State::new(cx),
             profile: profile::State::new(cx),
             sources_loaded: false,
             sources_due_checked: false,
@@ -399,6 +411,12 @@ impl SettingsPage {
             .unwrap_or_default()
             .to_string();
         self.trackers_url.update(cx, |t, cx| t.emplace(&url, cx));
+        let key = p
+            .get(hydra_core::steamgriddb::KEY_PREF)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        self.sgdb_key.update(cx, |t, cx| t.emplace(&key, cx));
         self.trackers_generation += 1;
         self.trackers_error = None;
         self.volume = (p
@@ -618,6 +636,20 @@ impl SettingsPage {
             }
         });
         cx.notify();
+    }
+
+    /// Saves the SteamGridDB key field's value (it lost focus).
+    fn commit_sgdb_key(&mut self, cx: &mut Context<Self>) {
+        let key = self.sgdb_key.read(cx).as_str().trim().to_string();
+        self.set_pref(
+            hydra_core::steamgriddb::KEY_PREF,
+            if key.is_empty() {
+                Value::Null
+            } else {
+                json!(key)
+            },
+            cx,
+        );
     }
 
     fn debounce_trackers(&mut self, cx: &mut Context<Self>) {
@@ -1139,6 +1171,27 @@ impl SettingsPage {
                 )
             })
             .when(cfg!(windows), |d| d.child(self.graphics(&p, window, cx)))
+            .child(
+                group(tr("settings.artwork")).child(field_labeled(
+                    tr("settings.steamgriddb_api_key"),
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.))
+                        .child(text_field(
+                            "settings-sgdb-key",
+                            &self.sgdb_key,
+                            tr("settings.steamgriddb_api_key_placeholder"),
+                            FieldTheme::Primary,
+                        ))
+                        .child(
+                            div()
+                                .text_size(px(theme::SMALL_SIZE))
+                                .text_color(hex(theme::BODY))
+                                .child(tr("settings.steamgriddb_api_key_hint")),
+                        ),
+                )),
+            )
             .child(group(tr("settings.appearance")).child(self.appearance(cx)))
             .child(
                 group(tr("settings.updates"))
@@ -2149,6 +2202,7 @@ impl Render for SettingsPage {
             "content_gameplay" => Some(self.content(cx)),
             "download_sources" => Some(self.sources_panel(now, window, cx)),
             "cloud_save" => Some(self.cloud.panel(window, cx)),
+            "discord" => Some(self.discord.panel(window, cx)),
             "account_privacy" => Some(self.account_panel(window, cx)),
             "integrations" => Some(self.integrations_panel(now, window, cx)),
             "emulation" => Some(self.emulation_panel(window, cx)),

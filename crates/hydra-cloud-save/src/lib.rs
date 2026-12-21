@@ -87,6 +87,7 @@ pub mod snapshot;
 pub mod steam;
 pub mod sync;
 pub mod upload;
+pub mod user_data;
 pub mod util;
 
 pub use ctx::{init, Ctx, Event};

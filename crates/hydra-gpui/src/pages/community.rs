@@ -216,7 +216,12 @@ impl CommunityPage {
                             page.account_password
                                 .update(cx, |state, cx| state.emplace("", cx));
                             page.view = View::List;
-                            page.load(cx);
+                            if create {
+                                crate::shell::navigate("/", cx);
+                                crate::services::cloud_onboarding::open_after_sign_up(cx);
+                            } else {
+                                page.load(cx);
+                            }
                         }
                         Err(error) => page.error = Some(account_error(&error)),
                     }

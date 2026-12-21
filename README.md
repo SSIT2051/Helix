@@ -91,6 +91,7 @@ Helix data lives in `~/.config/helix-native` and its database is `helix-db`, sep
 - Add friends by friend code and chat with them without leaving the launcher
 - Capture screenshots with a hotkey or your gamepad, then share them on your profile
 - Climb the leaderboards for playtime, achievements, sessions and more
+- Customize the profile with an avatar, banner, decoration, effect, nameplate, border, widget, theme and colors; import files you own or install a licensed pack, and export a portable manifest
 
 ### Everything else
 
@@ -98,8 +99,10 @@ Helix data lives in `~/.config/helix-native` and its database is `helix-db`, sep
 - Decky Loader plugin for Steam Deck
 - Run Windows games on Linux through Proton and UMU, with per-game Proton versions, Wine prefixes, Winetricks, GameMode and MangoHud
 - Custom themes with a built-in editor and a theme store, plus the bundled Helix red brand theme
+- Optional Discord Rich Presence built from a public application id, with validated IPC payloads and no account token
+- A sign-in chooser that offers Helix, Hydra or a local profile, plus a post-registration cloud recommendation
 - Available in more than 30 languages
-- A Fumadocs-style documentation site and a community forum that share the Helix account
+- A VitePress wiki and a community forum that share the Helix account
 
 ## Cloud saves
 
@@ -123,10 +126,34 @@ Google, Microsoft and Dropbox require each application to register its own OAuth
 | --- | --- | --- |
 | Google Drive | `HELIX_GOOGLE_CLIENT_ID`, `HELIX_GOOGLE_CLIENT_SECRET` | `http://127.0.0.1:53682/oauth2callback` |
 | OneDrive | `HELIX_ONEDRIVE_CLIENT_ID`, `HELIX_ONEDRIVE_CLIENT_SECRET` | `http://localhost:53683/oauth2callback` |
-| Dropbox | `HELIX_DROPBOX_CLIENT_ID` (or `HELIX_DROPBOX_APP_KEY`), `HELIX_DROPBOX_CLIENT_SECRET` (or `HELIX_DROPBOX_APP_SECRET`) | `http://localhost:53684/oauth2callback` |
+| Dropbox | `HELIX_DROPBOX_APP_KEY` (optional; a built-in public app key is used by default) | `http://localhost:53684/oauth2callback` |
 
-Register a desktop/native app for Google and a public client with the redirect URI above for Microsoft and Dropbox. The client ID is public; the secret is optional for PKCE public clients but required by some Google client types. If a build has no embedded credentials, the Connect button uses the fields on the Cloud Save page.
+Register a desktop/native app for Google and a public client with the redirect URI above for Microsoft and Dropbox. The client ID is public; the secret is optional for PKCE public clients but required by some Google client types. Dropbox uses the built-in public client and PKCE, so its client ID and secret fields are hidden. Set `HELIX_DROPBOX_APP_KEY` to use a different Dropbox app. If a build has no embedded credentials for Google or OneDrive, the Connect button uses the fields on the Cloud Save page.
 
+To exercise the real Dropbox consent flow and prove the token works, run:
+
+```sh
+cargo run -p hydra-cloud-save --example dropbox_auth
+```
+
+It opens the Dropbox consent page, reads the authenticated account, lists the app folder, and prints no access or refresh token. Use the same flow once in **Settings -> Cloud Save -> Dropbox -> Connect** for the production review.
+
+
+## Achievements, playtime and profile data
+
+Saves use the snapshot engine. Achievements, playtime and profile data use a versioned manifest under `helix/user-data/` in the same provider:
+
+```text
+helix/user-data/manifest.json
+helix/user-data/achievements/data.json
+helix/user-data/playtime/data.json
+helix/user-data/profile/data.json
+helix/user-data/customization/data.json
+```
+
+Each namespace carries a hash, size, timestamp and device id. `plan_sync` chooses upload, download, unchanged or conflict per namespace; timestamps win, and an equal timestamp with different bytes is reported as a conflict instead of overwriting silently. The module is `crates/hydra-cloud-save/src/user_data.rs`. It is provider-agnostic, so a folder, WebDAV, Google Drive, OneDrive and Dropbox store the same layout.
+
+Profile data is opt-in. A local profile keeps working without any provider; connecting storage is what makes it available on another device or the public profile.
 
 ## Download sources
 
@@ -156,11 +183,34 @@ A source feed is the same public JSON format the community already uses:
 
 The local indexer keeps the links the launcher can download and matches a download's title to the game title. Besides the dedicated hosters (Gofile, PixelDrain, Datanodes, Mediafire, VikingFile, FuckingFast, Rootz, FileKeeper), Helix has a **Direct link** downloader for any plain HTTP file URL and a generic page resolver for simple hosters such as Buzzheavier and Dropbox. Sites that hide links behind JavaScript, captchas or a login still need a small adapter that emits this JSON feed; no single scraper can read every site.
 
+### United Hydra + Yamata catalogue
+
+`scripts/sync_sources.py` merges the Hydra community feeds (through the Yamata mirror map) with the Yamata Launcher index into [`data/sources.json`](data/sources.json). It normalizes URLs, deduplicates by feed URL, merges origins and tags, and sorts the result. The GitHub Actions workflow `.github/workflows/sync-sources.yml` runs the merger every two days and commits the changed catalogue; the launcher and the VitePress sources page read the same file. Run it locally with:
+
+```sh
+python3 scripts/sync_sources.py --out data/sources.json
+python3 -m unittest discover -s scripts -p 'test_*.py'
+```
+
+The Hydra host itself returns `403`, so the catalogue uses the mirror URLs Yamata publishes rather than calling `hydralinks.cloud` directly.
+
 ### Accounts and privacy
 
 There is no paid account and no Helix subscription. The launcher reads its auth and API endpoints from `MAIN_VITE_AUTH_URL` and `MAIN_VITE_API_URL` at runtime, so an operator can point them at a self-hosted backend (for example Supabase Auth, Authentik or Keycloak behind a small adapter) instead of a Hydra server. Cloud saves never touch that backend.
 
 Analytics are off unless the build sets `HYDRA_POSTHOG_TOKEN` and `HYDRA_ANALYTICS_CONFIG_URL`. Builds from this repository leave both empty.
+
+## Documentation site
+
+`helix-wiki/` is a VitePress site with a light canvas, lime/yellow accents, a wiki, a guide and a searchable united source catalogue. The community site in `helix-site/` uses the same palette and links to the docs.
+
+```sh
+cd helix-wiki
+npm ci
+npm run build
+```
+
+The build refreshes `docs/public/sources.json` from the united source script before VitePress renders. `npm run dev` uses the last written catalogue.
 
 ## Build from source and contributing
 

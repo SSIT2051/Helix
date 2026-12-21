@@ -127,8 +127,12 @@ pub fn fetch_assets(
     });
 }
 
-/// Stored assets, else the Hydra API, else Steam's CDN. Blocking. An Epic
-/// game's go through `apply_epic_to_shop_assets` first.
+/// The SteamGridDB defaults stay cached for 8 hours.
+const SGDB_CACHE_MS: i64 = 8 * 60 * 60 * 1000;
+
+/// Stored assets, with the SteamGridDB defaults over them, else Steam's own
+/// capsule. Blocking. An Epic game's go through
+/// `apply_epic_to_shop_assets` first.
 pub fn load_assets(
     db: &Db,
     api: &HydraApi,
@@ -163,23 +167,68 @@ pub fn load_assets(
             .filter(|s| !s.is_empty())
             .map(str::to_string)
     };
-    let assets = stored
+    let mut assets = stored
+        .as_ref()
         .map(|v| steam::Assets {
-            hero: field(&v, "libraryHeroImageUrl"),
+            hero: field(v, "libraryHeroImageUrl"),
             hero_position_y: None,
-            logo: field(&v, "logoImageUrl"),
-            cover: field(&v, "coverImageUrl"),
-            library: field(&v, "libraryImageUrl"),
-            icon: field(&v, "iconUrl"),
+            logo: field(v, "logoImageUrl"),
+            cover: field(v, "coverImageUrl"),
+            library: field(v, "libraryImageUrl"),
+            icon: field(v, "iconUrl"),
         })
         .filter(|a| a.hero.is_some() || a.logo.is_some())
-        .or_else(|| {
-            let api = hydra_core::config::api_url();
-            (!api.is_empty())
-                .then(|| steam::hydra_assets(&hydra_store::http_client(), &api, shop, object_id))
-                .flatten()
-        })
         .unwrap_or_else(|| steam::steam_cdn_assets(app_id));
+    let fresh = stored
+        .as_ref()
+        .and_then(|v| v.get("steamgriddbArtworkAt"))
+        .and_then(Value::as_i64)
+        .is_some_and(|at| now_ms() - at < SGDB_CACHE_MS);
+    if !fresh {
+        let title = hydra_core::steamgriddb::title(db, shop, object_id)
+            .or_else(|| stored.as_ref().and_then(|v| field(v, "title")))
+            .unwrap_or_default();
+        let http = hydra_core::steamgriddb::http_client();
+        if let Some(sgdb) =
+            hydra_core::steamgriddb::default_assets(db, &http, shop, object_id, &title)
+        {
+            assets.icon = sgdb.icon.or(assets.icon);
+            assets.logo = sgdb.logo.or(assets.logo);
+            assets.hero = sgdb.hero.or(assets.hero);
+            assets.cover = sgdb.cover.or(assets.cover);
+            assets.library = sgdb.library.or(assets.library);
+            // Keep the defaults for the next visit and for the pages that
+            // read the shop-assets record.
+            let mut cached = stored
+                .as_ref()
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            cached.insert("shop".into(), json!(shop));
+            cached.insert("objectId".into(), json!(object_id));
+            if !title.is_empty() {
+                cached.insert("title".into(), json!(title));
+            }
+            for (key, url) in [
+                ("iconUrl", assets.icon.as_ref()),
+                ("logoImageUrl", assets.logo.as_ref()),
+                ("libraryHeroImageUrl", assets.hero.as_ref()),
+                ("coverImageUrl", assets.cover.as_ref()),
+                ("libraryImageUrl", assets.library.as_ref()),
+            ] {
+                if let Some(url) = url {
+                    cached.insert(key.into(), json!(url));
+                }
+            }
+            cached.insert("steamgriddbArtworkAt".into(), json!(now_ms()));
+            cached.insert("updatedAt".into(), json!(now_ms()));
+            let _ = db.put_in(
+                keys::GAME_SHOP_ASSETS,
+                &keys::game(shop, object_id),
+                &Value::Object(cached),
+            );
+        }
+    }
     with_artwork_selection(db, shop, object_id, assets)
 }
 

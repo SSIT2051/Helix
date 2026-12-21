@@ -85,8 +85,9 @@
     "achievements": "🏆 Games to beat",
     "see_all_in_catalogue": "See all in Catalogue",
     "view_game": "View game",
-    "hero_body": "Free, open, yours. No cloud paywall, no subscription, and your library stays on your machine.",
-    "hero_action": "Surprise me"
+    "featured": "Featured",
+    "featured_loading": "Loading featured games…",
+    "featured_empty": "No featured games right now"
   },
   "sidebar": {
     "leaderboards": "Leaderboards",
@@ -220,6 +221,7 @@
     "confirm": "Confirm",
     "cancel": "Cancel",
     "steamgriddb_sign_in_required": "Sign in to Helix to browse SteamGridDB artwork.",
+    "steamgriddb_api_key_required": "Add a SteamGridDB API key in Settings > General > Artwork to browse artwork.",
     "steamgriddb_stale_cache": "Showing cached artwork. The latest may take a moment to appear.",
     "steamgriddb_artwork_updated": "Artwork updated",
     "steamgriddb_artwork_reset": "Artwork reset to default",
@@ -1513,6 +1515,10 @@
     "general": "General",
     "behavior": "Behavior",
     "app_basics": "App basics",
+    "artwork": "Artwork",
+    "steamgriddb_api_key": "SteamGridDB API key",
+    "steamgriddb_api_key_placeholder": "Paste your SteamGridDB API key",
+    "steamgriddb_api_key_hint": "Free from steamgriddb.com/profile/preferences/api. Used for default covers, heroes, logos and icons; Steam's own capsule is the fallback.",
     "startup_behavior": "Startup behavior",
     "download_behavior": "Download behavior",
     "network_interface": "Network adapter for torrents",
@@ -2320,7 +2326,23 @@
     "cloud_save_oauth_hint": "Create a desktop app in the provider’s developer console and paste its client ID. Redirect URI: Google http://127.0.0.1:53682/oauth2callback, OneDrive http://localhost:53683/oauth2callback, Dropbox http://localhost:53684/oauth2callback.",
     "helix_red_theme": "Helix Red",
     "helix_white_theme": "Helix White",
-    "browse_download_sources": "Browse sources"
+    "browse_download_sources": "Browse sources",
+    "cloud_save_builtin_oauth": "This provider uses Helix’s built-in OAuth app. No client ID or secret is needed.",
+    "cloud_save_user_data": "Achievements, playtime and profile",
+    "cloud_save_user_data_hint": "Back up the local achievements, playtime, local profile and customization to this provider under helix/user-data. Saves use their own snapshots.",
+    "cloud_save_user_data_backup": "Back up user data now",
+    "cloud_save_user_data_backing_up": "Backing up user data...",
+    "cloud_save_user_data_done": "User data backed up: {count} namespaces uploaded.",
+    "cloud_save_user_data_failed": "Could not back up user data.",
+    "discord_category": "Discord",
+    "discord_presence": "Discord Rich Presence",
+    "discord_description": "Show the game you are playing in Discord. Helix uses your own public Discord application id and never reads your Discord password or token.",
+    "discord_enabled": "Enable Discord Rich Presence",
+    "discord_application_id": "Discord application id",
+    "discord_application_id_hint": "From discord.com/developers/applications. Rich Presence must be enabled for the application.",
+    "discord_save": "Save Discord settings",
+    "discord_saved": "Discord presence settings saved.",
+    "discord_invalid_id": "Use the 17 to 20 digit application id."
   },
   "notifications": {
     "download_complete": "Download complete",
@@ -2780,7 +2802,8 @@
     "souvenirs_visibility_updated_description": "Your souvenirs are now {{visibility}}.",
     "loading_souvenirs": "Loading souvenirs...",
     "shop": "Shop",
-    "no_reviews": "No reviews yet"
+    "no_reviews": "No reviews yet",
+    "customize_profile": "Customize profile"
   },
   "library": {
     "library": "Library",
@@ -4199,5 +4222,35 @@
     "local": "Continue without an account",
     "local_hint": "Use a local profile with your own name, avatar and banner. Everything stays on this device.",
     "continue": "Not now"
+  },
+  "cloud_onboarding": {
+    "title": "Keep your profile in sync",
+    "description": "Your account is ready. Choose where Helix should keep achievements, playtime and profile data. You can skip and connect later.",
+    "recommended": "Recommended: Dropbox. Helix includes its own public OAuth app, so you do not paste a client ID.",
+    "dropbox": "Use Dropbox",
+    "dropbox_hint": "Built in. Sign in on Dropbox's own page and keep your data in the app folder.",
+    "choose": "Choose another provider",
+    "choose_hint": "Local folder, WebDAV, Google Drive or OneDrive.",
+    "later": "Not now",
+    "later_hint": "Keep everything on this device. You can connect storage from Settings."
+  },
+  "profile_customization": {
+    "title": "Customize profile",
+    "description": "Pick the colors and import a customization manifest you own. Helix never bundles Discord Shop assets.",
+    "primary": "Background color",
+    "accent": "Accent color",
+    "assets": "Assets in this customization: {count}",
+    "no_assets": "No custom assets yet. Import a manifest to add decorations, effects, nameplates, borders, widgets or a theme.",
+    "import": "Import JSON",
+    "export": "Export JSON",
+    "clear": "Clear customization",
+    "saved": "Profile customization saved.",
+    "imported": "Customization imported.",
+    "exported": "Customization exported.",
+    "cleared": "Customization cleared.",
+    "invalid_color": "Use a color like #729b1b.",
+    "invalid_manifest": "That file is not a valid Helix customization.",
+    "export_failed": "Could not export the customization.",
+    "save_failed": "Could not save the customization."
   }
 }

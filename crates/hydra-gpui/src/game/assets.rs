@@ -172,6 +172,11 @@ fn signed_in() -> bool {
     app::api().is_logged_in()
 }
 
+/// SteamGridDB needs its own API key; no Hydra account is involved.
+fn has_sgdb_key() -> bool {
+    hydra_core::steamgriddb::api_key(&app::db()).is_some()
+}
+
 fn subscriber(_cx: &App) -> bool {
     signed_in()
 }
@@ -355,7 +360,7 @@ fn reload(cx: &mut App) {
         }
         s.scroll = ScrollHandle::new();
     });
-    if !signed_in() || with(|s| s.shop == "custom") {
+    if !has_sgdb_key() || with(|s| s.shop == "custom") {
         refresh(cx);
         return;
     }
@@ -385,7 +390,7 @@ fn reload(cx: &mut App) {
 }
 
 fn load_page(page: usize, cx: &mut App) {
-    let api = app::api();
+    let db = app::db();
     let (shop, object_id, tab) = with(|s| {
         s.loading = true;
         if s.items.is_empty() {
@@ -397,7 +402,7 @@ fn load_page(page: usize, cx: &mut App) {
     refresh(cx);
     ui_thread::spawn(
         "artwork-page",
-        move || artwork::fetch_page(&api, &shop, &object_id, tab, page),
+        move || artwork::fetch_page(&db, &shop, &object_id, tab, page),
         move |result, cx| {
             if GRID_REQUEST.load(Ordering::Relaxed) != request {
                 return;
@@ -596,7 +601,7 @@ thread_local! {
 
 /// The game page has loaded: fetch the tabs' artwork, one tab at a time.
 pub(crate) fn prefetch(shop: &str, object_id: &str) {
-    if shop == "custom" || !signed_in() {
+    if shop == "custom" || !has_sgdb_key() {
         return;
     }
     let generation = PREFETCH.with(|p| {
@@ -655,12 +660,12 @@ fn prefetch_tab(index: usize, generation: u64) {
     }) else {
         return;
     };
-    let api = app::api();
+    let db = app::db();
     // behind the requests of what is on screen
     ui_thread::background(|| {
         ui_thread::spawn(
             "artwork-prefetch",
-            move || artwork::fetch_page(&api, &shop, &object_id, tab, 0),
+            move || artwork::fetch_page(&db, &shop, &object_id, tab, 0),
             move |result, _| {
                 let page = match result {
                     Ok(page) => page,
@@ -1898,7 +1903,7 @@ pub(crate) fn panel(
         let _ = window.drop_image(image);
     }
     let custom = shop == "custom";
-    let signed_in = signed_in();
+    let has_key = has_sgdb_key();
     let mut out = div()
         .flex()
         .flex_col()
@@ -1939,16 +1944,16 @@ pub(crate) fn panel(
         );
     }
     out = out.child(preview_box(&snap));
-    if !custom && !signed_in {
+    if !custom && !has_key {
         out = out.child(
             div()
                 .text_size(px(theme::HINT_SIZE))
                 .text_color(theme::with_alpha(hex(theme::BODY), 0.7))
-                .child(t("sidebar.steamgriddb_sign_in_required")),
+                .child(t("sidebar.steamgriddb_api_key_required")),
         );
     }
     // the artwork section: margin-top 8px, gap 12px
-    if !custom && signed_in {
+    if !custom && has_key {
         let mut section = div().pt(px(8.)).flex().flex_col().gap(px(12.)).child(
             div()
                 .flex()

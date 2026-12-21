@@ -161,6 +161,18 @@ fn on_running(running: Vec<Running>, cx: &mut App) {
         .map(|r| (r.id.clone(), r.session_millis))
         .collect();
     let shown = shown_game(&running);
+    let presence: Vec<(String, String)> = running
+        .iter()
+        .filter_map(|game| {
+            app::db()
+                .get_in::<Value>(keys::GAMES, &game.id)
+                .and_then(|data| {
+                    data.get("title")
+                        .and_then(Value::as_str)
+                        .map(|title| (game.id.clone(), title.to_string()))
+                })
+        })
+        .collect();
     let ids: HashSet<String> = running.into_iter().map(|r| r.id).collect();
     // screenshot capture follows the running games
     crate::screenshots::on_running_games(&ids);
@@ -190,6 +202,9 @@ fn on_running(running: Vec<Running>, cx: &mut App) {
         for (id, millis) in exited {
             upload_playtime(&id, millis);
         }
+    }
+    if changed || shown_changed {
+        super::discord_presence::on_running_games(&presence, cx);
     }
     if shown_changed {
         // the sidebar's "playing" row

@@ -189,7 +189,19 @@ impl ProfilePage {
         let loaded = self.profile.is_some();
         let me = self.is_me();
         let relation = relation_of(self);
-        let (from, to) = self.hero_colors;
+        let revision = crate::services::profile_customization::revision();
+        if revision != self.customization_revision {
+            self.customization = crate::services::profile_customization::load();
+            self.customization_revision = revision;
+        }
+        let (from, to) = if self.customization.updated_at > 0 {
+            (
+                crate::services::profile_customization::rgba(&self.customization.primary_color),
+                crate::services::profile_customization::rgba(&self.customization.accent_color),
+            )
+        } else {
+            self.hero_colors
+        };
         let gradient = || {
             linear_gradient(
                 135.,
@@ -462,6 +474,20 @@ impl ProfilePage {
                             !busy,
                         )
                         .on_click(cx.listener(|page, _, _, cx| page.open_edit(cx)))
+                        .into_any_element(),
+                    );
+                    actions.push(
+                        profile_button(
+                            "profile-customize",
+                            Kind::Outline,
+                            Some("bp-sparkle"),
+                            tr("user_profile.customize_profile"),
+                            !busy,
+                        )
+                        .on_click(cx.listener(|page, _, _, cx| {
+                            let _ = page;
+                            crate::services::profile_customization::open(cx)
+                        }))
                         .into_any_element(),
                     );
                     actions.push(

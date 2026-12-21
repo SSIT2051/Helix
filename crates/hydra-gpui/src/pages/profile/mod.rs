@@ -30,6 +30,7 @@ use gpui::{
 };
 use hydra_core::api::Options;
 use hydra_core::profile::{self, Platform, Relation, Sort, Tab};
+use hydra_core::profile_customization::ProfileCustomization;
 use serde_json::Value;
 
 use crate::app::{self, tr};
@@ -140,6 +141,8 @@ pub struct ProfilePage {
     hero_colors: ([u8; 4], [u8; 4]),
     banner: Option<crate::anim_image::Picture>,
     local_banner: Option<String>,
+    customization: ProfileCustomization,
+    customization_revision: u64,
     images: HashMap<String, Option<Arc<RenderImage>>>,
     covers: library::Covers,
     card_tweens: HashMap<String, Tween>,
@@ -249,6 +252,8 @@ impl ProfilePage {
             hero_colors: (profile::DEFAULT_BACKGROUND, profile::DEFAULT_BACKGROUND),
             banner: None,
             local_banner: None,
+            customization: crate::services::profile_customization::load(),
+            customization_revision: crate::services::profile_customization::revision(),
             images: HashMap::new(),
             covers: library::Covers::default(),
             card_tweens: HashMap::new(),

@@ -473,17 +473,17 @@ impl AchievementsPage {
         let logo = field(&game, "customLogoImageUrl").or(field(&stored, "logoImageUrl"));
         let (shop, object_id) = (self.shop.clone(), self.object_id.clone());
         let weak = cx.entity().downgrade();
+        let art_db = db.clone();
         ui_thread::spawn(
             "achievements-artwork",
             move || {
                 let (mut hero, mut logo) = (hero, logo);
                 if hero.is_none() || logo.is_none() {
-                    let api = hydra_core::config::api_url();
-                    if let Some(assets) = hydra_store::steam::hydra_assets(
-                        &hydra_store::http_client(),
-                        &api,
-                        &shop,
-                        &object_id,
+                    let title = hydra_core::steamgriddb::title(&art_db, &shop, &object_id)
+                        .unwrap_or_default();
+                    let http = hydra_core::steamgriddb::http_client();
+                    if let Some(assets) = hydra_core::steamgriddb::default_assets(
+                        &art_db, &http, &shop, &object_id, &title,
                     ) {
                         hero = hero.or(assets.hero);
                         logo = logo.or(assets.logo);

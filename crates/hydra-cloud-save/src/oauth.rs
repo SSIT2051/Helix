@@ -64,7 +64,9 @@ impl OAuthProvider {
             // drive.file: files Helix creates, not the user's whole drive.
             Self::GoogleDrive => "https://www.googleapis.com/auth/drive.file",
             Self::OneDrive => "offline_access Files.ReadWrite.AppFolder",
-            Self::Dropbox => "files.content.read files.content.write account_info.read",
+            Self::Dropbox => {
+                "files.content.read files.content.write files.metadata.read account_info.read"
+            }
         }
     }
 

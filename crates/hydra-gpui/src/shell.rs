@@ -1555,6 +1555,28 @@ impl Render for Shell {
                         )
                     }),
             )
+            .children(
+                crate::services::cloud_onboarding::entity(cx)
+                    .filter(|_| !crate::big_picture::is_open())
+                    .map(|onboarding| {
+                        crate::overlay::window_layer(
+                            window,
+                            crate::overlay::priority::MODAL,
+                            onboarding,
+                        )
+                    }),
+            )
+            .children(
+                crate::services::profile_customization::entity(cx)
+                    .filter(|_| !crate::big_picture::is_open())
+                    .map(|customization| {
+                        crate::overlay::window_layer(
+                            window,
+                            crate::overlay::priority::MODAL,
+                            customization,
+                        )
+                    }),
+            )
             .children(crate::components::content_report::entity(cx).map(|report| {
                 crate::overlay::window_layer(window, crate::overlay::priority::MODAL, report)
             }))

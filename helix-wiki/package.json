@@ -1,0 +1,16 @@
+{
+  "name": "helix-wiki",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev docs",
+    "build": "npm run sources && vitepress build docs",
+    "preview": "vitepress preview docs",
+    "sources": "python3 ../scripts/sync_sources.py --out docs/public/sources.json"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.4",
+    "vue": "^3.5.13"
+  }
+}

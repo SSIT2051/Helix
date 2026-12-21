@@ -13,6 +13,8 @@ import { Wiki } from "./pages/wiki";
 
 export const WIKI_URL =
   import.meta.env.VITE_WIKI_URL || "https://helix-wiki.pages.dev";
+export const DOCS_URL =
+  import.meta.env.VITE_DOCS_URL || "https://helix-wiki.pages.dev";
 export const DOWNLOAD_URL =
   "https://github.com/SSIT2051/Helix/releases/latest";
 
@@ -54,6 +56,9 @@ function Layout() {
             <NavLink to="/wiki" className={navClass}>
               Wiki
             </NavLink>
+            <a href={DOCS_URL} className="nav-link" target="_blank" rel="noreferrer">
+              Docs
+            </a>
             <a href={DOWNLOAD_URL} className="nav-link" target="_blank" rel="noreferrer">
               Download
             </a>
@@ -97,6 +102,9 @@ function Layout() {
         <div className="site-footer__links">
           <Link to="/community">Community</Link>
           <Link to="/wiki">Wiki</Link>
+          <a href={DOCS_URL} target="_blank" rel="noreferrer">
+            Docs
+          </a>
           <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
             Releases
           </a>

@@ -1,15 +1,15 @@
-//! pages/home: the Helix banner, the Hot now / Top games of the week /
+//! pages/home: the featured game hero, the Hot now / Top games of the week /
 //! Games to beat buttons (the flame animates while Hot is hovered), Surprise
 //! me (Steam250), and twelve catalogue cards.
 
 use std::cell::RefCell;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui::{
-    BoxShadow, Context, EventEmitter, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, RenderImage, StatefulInteractiveElement, Styled, Window, div, img, prelude::*, px,
-    relative,
+    BoxShadow, Context, EventEmitter, FontWeight, InteractiveElement, IntoElement, ObjectFit,
+    ParentElement, Render, RenderImage, StatefulInteractiveElement, Styled, Task, Window, div, img,
+    linear_color_stop, linear_gradient, prelude::*, px, relative,
 };
 use hydra_core::api::{ApiError, HydraApi, Options};
 use serde_json::Value;
@@ -20,11 +20,11 @@ use crate::components::skeleton::skeleton;
 use crate::components::{ButtonTheme, ScrollArea, button};
 use crate::nav::{GameRoute, NavEvent, encode};
 use crate::pages::home_data;
-use crate::theme::{self, black, hex};
+use crate::theme::{self, black, hex, white};
 use crate::{gifs, shell, ui_thread};
 
-/// `GET /catalogue/featured?language=` (public): Big Picture's hero, with a
-/// fixed "en". The main window shows the Helix banner in its place.
+/// `GET /catalogue/featured?language=` (public): the featured games, shown
+/// in the main window's hero and in Big Picture's.
 pub fn fetch_featured(api: &HydraApi, language: &str) -> Result<Value, ApiError> {
     api.get(
         "/catalogue/featured",
@@ -58,6 +58,64 @@ pub fn fetch_catalogue(
 /// The hero's `max-height`, and in a window at least 800px tall.
 const HERO_MAX_HEIGHT: f32 = 300.0;
 const HERO_TALL_MAX_HEIGHT: f32 = 400.0;
+/// How long each featured game stays in the main window's hero.
+const FEATURED_INTERVAL: Duration = Duration::from_secs(10);
+/// The most featured games the hero cycles through.
+const FEATURED_LIMIT: usize = 8;
+
+/// One game from `/catalogue/featured`.
+#[derive(Clone)]
+struct FeaturedGame {
+    shop: String,
+    object_id: String,
+    title: String,
+    description: Option<String>,
+    hero_url: Option<String>,
+    logo_url: Option<String>,
+    hero: Option<Arc<RenderImage>>,
+    logo: Option<Arc<RenderImage>>,
+}
+
+impl FeaturedGame {
+    fn from_json(game: &Value) -> Option<Self> {
+        let text = |key: &str| {
+            game.get(key)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_string)
+        };
+        Some(FeaturedGame {
+            shop: text("shop")?,
+            object_id: text("objectId")?,
+            title: text("title")?,
+            description: text("description"),
+            hero_url: text("libraryHeroImageUrl")
+                .or_else(|| text("libraryImageUrl"))
+                .or_else(|| text("coverImageUrl")),
+            logo_url: text("logoImageUrl"),
+            hero: None,
+            logo: None,
+        })
+    }
+
+    fn route(&self) -> GameRoute {
+        GameRoute {
+            shop: self.shop.clone(),
+            object_id: self.object_id.clone(),
+            title: self.title.clone(),
+        }
+    }
+}
+
+fn featured_games(value: Option<&Value>) -> Vec<FeaturedGame> {
+    let mut games: Vec<_> = value
+        .and_then(Value::as_array)
+        .map(|list| list.iter().filter_map(FeaturedGame::from_json).collect())
+        .unwrap_or_default();
+    games.truncate(FEATURED_LIMIT);
+    games
+}
 
 thread_local! {
     /// The shuffled Steam250 list and position.
@@ -114,6 +172,12 @@ pub struct HomePage {
     loading: bool,
     request: u64,
     cards: Vec<CatalogueCard>,
+    featured: Vec<FeaturedGame>,
+    featured_index: usize,
+    featured_request: u64,
+    featured_loading: bool,
+    featured_hovered: bool,
+    rotation: Option<Task<()>>,
     hot_hovered: bool,
     random_ready: bool,
     started: Instant,
@@ -131,24 +195,145 @@ impl HomePage {
             loading: true,
             request: 0,
             cards: Vec::new(),
+            featured: Vec::new(),
+            featured_index: 0,
+            featured_request: 0,
+            featured_loading: true,
+            featured_hovered: false,
+            rotation: None,
             hot_hovered: false,
             random_ready: RANDOM.with(|r| !r.borrow().0.is_empty()),
             started: Instant::now(),
             retired: Vec::new(),
         };
+        page.load_featured(window, cx);
         page.load_catalogue("hot", window, cx);
         if !page.random_ready {
             Self::load_random(cx);
         }
+        page.start_rotation(cx);
         page
     }
 
-    /// Leaving the page: its images leave the GPU atlas.
+    /// The featured game moves on every [`FEATURED_INTERVAL`] while the
+    /// pointer is not over the hero.
+    fn start_rotation(&mut self, cx: &mut Context<Self>) {
+        if self.rotation.is_some() {
+            return;
+        }
+        self.rotation = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(FEATURED_INTERVAL).await;
+                let alive = this.update(cx, |page, cx| {
+                    if !page.featured_hovered && page.featured.len() > 1 {
+                        page.featured_index = (page.featured_index + 1) % page.featured.len();
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+
+    /// `/catalogue/featured?language=…`; every game's hero and logo load
+    /// once and are dropped when the list is replaced or the page closes.
+    fn load_featured(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.featured_loading = true;
+        self.featured_request += 1;
+        let request = self.featured_request;
+        let api = app::api();
+        let language = app::shop_language();
+        let hero_px = (f32::from(window.viewport_size().width) * app::scale()).ceil() as u32;
+        let logo_px = (420.0 * app::scale()).ceil() as u32;
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "home-featured",
+            move || match fetch_featured(&api, &language) {
+                Ok(value) => Some(value),
+                Err(error) => {
+                    log::error!(target: "renderer", "catalogue featured: {error}");
+                    None
+                }
+            },
+            move |value, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    if page.featured_request != request {
+                        return;
+                    }
+                    let old: Vec<_> = page
+                        .featured
+                        .iter_mut()
+                        .flat_map(|game| [game.hero.take(), game.logo.take()])
+                        .flatten()
+                        .collect();
+                    page.retired.extend(old);
+                    page.featured = featured_games(value.as_ref());
+                    page.featured_index = 0;
+                    page.featured_loading = false;
+                    let heroes: Vec<_> = page
+                        .featured
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(index, game)| game.hero_url.clone().map(|url| (index, url)))
+                        .collect();
+                    let logos: Vec<_> = page
+                        .featured
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(index, game)| game.logo_url.clone().map(|url| (index, url)))
+                        .collect();
+                    for (index, url) in heroes {
+                        let weak = cx.entity().downgrade();
+                        crate::images::load_max_width(url, hero_px, move |image, cx| {
+                            let _ = weak.update(cx, |page, cx| {
+                                if page.featured_request == request
+                                    && let Some(game) = page.featured.get_mut(index)
+                                {
+                                    game.hero = Some(image);
+                                    cx.notify();
+                                } else {
+                                    page.retired.push(image);
+                                }
+                            });
+                        });
+                    }
+                    for (index, url) in logos {
+                        let weak = cx.entity().downgrade();
+                        crate::images::load_max_width(url, logo_px, move |image, cx| {
+                            let _ = weak.update(cx, |page, cx| {
+                                if page.featured_request == request
+                                    && let Some(game) = page.featured.get_mut(index)
+                                {
+                                    game.logo = Some(image);
+                                    cx.notify();
+                                } else {
+                                    page.retired.push(image);
+                                }
+                            });
+                        });
+                    }
+                    cx.notify();
+                });
+            },
+        );
+    }
+
+    /// Leaving the page: its images leave the GPU atlas and its rotation
+    /// stops.
     pub fn release(&mut self, window: &mut Window) {
+        self.rotation = None;
         let images = self
             .retired
             .drain(..)
-            .chain(self.cards.iter_mut().filter_map(|c| c.cover.take()));
+            .chain(self.cards.iter_mut().filter_map(|c| c.cover.take()))
+            .chain(
+                self.featured
+                    .iter_mut()
+                    .flat_map(|game| [game.hero.take(), game.logo.take()])
+                    .flatten(),
+            );
         for image in images {
             let _ = window.drop_image(image);
         }
@@ -276,11 +461,16 @@ impl HomePage {
         }
     }
 
-    /// button.hero: the Helix banner. `fill`: a theme's grid gives it its
-    /// flexible row (what the header and the cards leave) in place of its
-    /// own height.
+    /// button.hero: the featured game over its hero art. `fill`: a theme's
+    /// grid gives it its flexible row (what the header and the cards leave)
+    /// in place of its own height.
     fn hero(&mut self, tall: bool, fill: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
-        div()
+        let index = self
+            .featured_index
+            .min(self.featured.len().saturating_sub(1));
+        let game = self.featured.get(index).cloned();
+        let count = self.featured.len();
+        let mut hero = div()
             .id("home-hero")
             .relative()
             .w_full()
@@ -303,6 +493,9 @@ impl HomePage {
             .shadow(vec![
                 BoxShadow::new(px(0.), px(0.), black(1.0)).blur_radius(px(15.)),
             ])
+            .on_hover(cx.listener(|page: &mut HomePage, hovered: &bool, _, _| {
+                page.featured_hovered = *hovered;
+            }))
             // button.hero
             .map(|d| crate::custom_theme::apply::surface(d, crate::custom_theme::slot::HERO, 0.))
             // the theme's side margins (a hero that bleeds past the page's
@@ -348,8 +541,33 @@ impl HomePage {
                     .bottom_0()
                     .w(px(6.))
                     .bg(hex(theme::BRAND_RED_DEEP)),
-            )
-            .child(
+            );
+        if let Some(game) = game {
+            if let Some(image) = game.hero.clone() {
+                hero = hero.child(
+                    div().absolute().inset_0().overflow_hidden().child(
+                        img(image)
+                            .absolute()
+                            .inset_0()
+                            .size_full()
+                            .object_fit(ObjectFit::Cover),
+                    ),
+                );
+            }
+            hero = hero
+                .child(div().absolute().inset_0().bg(linear_gradient(
+                    90.,
+                    linear_color_stop(black(0.92), 0.0),
+                    linear_color_stop(black(0.05), 0.75),
+                )))
+                .child(div().absolute().inset_0().bg(linear_gradient(
+                    180.,
+                    linear_color_stop(black(0.0), 0.0),
+                    linear_color_stop(black(0.55), 1.0),
+                )));
+            let route = game.route();
+            let logo = game.logo.clone();
+            hero = hero.child(
                 div()
                     .absolute()
                     .inset_0()
@@ -357,39 +575,130 @@ impl HomePage {
                     .flex_col()
                     .justify_center()
                     .px(px(48.))
+                    .gap(px(10.))
                     .child(
                         div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(hex(theme::BRAND_RED))
+                            .child(tr("home.featured")),
+                    )
+                    .child(match logo {
+                        Some(logo) => div()
+                            .max_w(px(460.))
+                            .max_h(px(120.))
+                            .flex()
+                            .items_center()
+                            .child(
+                                img(logo)
+                                    .max_w(px(460.))
+                                    .max_h(px(120.))
+                                    .object_fit(ObjectFit::Contain),
+                            )
+                            .into_any_element(),
+                        None => div()
                             .text_size(px(44.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(hex(theme::MUTED))
-                            .child("Helix"),
-                    )
+                            .child(game.title.clone())
+                            .into_any_element(),
+                    })
                     .child(
                         div()
-                            .pt(px(8.))
                             .max_w(px(620.))
                             .text_size(px(16.))
                             .text_color(hex(theme::BODY))
-                            .child(tr("home.hero_body")),
+                            .line_clamp(3)
+                            .child(game.description.clone().unwrap_or_default()),
                     )
                     .child(
-                        div().pt(px(20.)).child(
+                        div().pt(px(10.)).child(
+                            button("home-featured-view", ButtonTheme::Primary)
+                                .label(tr("home.view_game"))
+                                .on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.emit(NavEvent::game(route.clone()));
+                                })),
+                        ),
+                    ),
+            );
+            if count > 1 {
+                let dots = (0..count).map(|dot| {
+                    let active = dot == index;
+                    div()
+                        .id(("home-featured-dot", dot))
+                        .size(px(16.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |page: &mut HomePage, _, _, cx| {
+                            page.featured_index = dot;
+                            cx.notify();
+                        }))
+                        .child(div().size(px(8.)).rounded_full().bg(if active {
+                            hex(theme::BRAND_RED)
+                        } else {
+                            white(0.35)
+                        }))
+                });
+                hero = hero.child(
+                    div()
+                        .absolute()
+                        .bottom(px(18.))
+                        .right(px(24.))
+                        .flex()
+                        .gap(px(6.))
+                        .children(dots),
+                );
+            }
+        } else {
+            hero = hero.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .px(px(48.))
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(hex(theme::BRAND_RED))
+                            .child(tr("home.featured")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(28.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(hex(theme::MUTED))
+                            .child(tr(if self.featured_loading {
+                                "home.featured_loading"
+                            } else {
+                                "home.featured_empty"
+                            })),
+                    )
+                    .child(
+                        div().pt(px(10.)).child(
                             button("home-hero-surprise", ButtonTheme::Primary)
-                                .label(tr("home.hero_action"))
+                                .label(tr("home.surprise_me"))
+                                .disabled(!self.random_ready)
                                 .on_click(cx.listener(|page: &mut HomePage, _, _, cx| {
                                     page.surprise(cx);
                                 })),
                         ),
                     ),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .border_1()
-                    .border_color(theme::border()),
-            )
-            .into_any_element()
+            );
+        }
+        hero.child(
+            div()
+                .absolute()
+                .inset_0()
+                .border_1()
+                .border_color(theme::border()),
+        )
+        .into_any_element()
     }
 
     fn header(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -825,4 +1134,44 @@ fn icon_wrapper() -> gpui::Div {
         slot,
         crate::custom_theme::apply::BoxProps::SIZE,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn featured_games_keep_the_hero_and_skip_incomplete_entries() {
+        let games = featured_games(Some(&json!([
+            {
+                "shop": "steam",
+                "objectId": "220",
+                "title": "Half-Life 2",
+                "description": "Gordon Freeman returns.",
+                "libraryHeroImageUrl": "https://cdn/hero.png",
+                "logoImageUrl": "https://cdn/logo.png"
+            },
+            { "shop": "steam", "title": "No object id" }
+        ])));
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].title, "Half-Life 2");
+        assert_eq!(games[0].hero_url.as_deref(), Some("https://cdn/hero.png"));
+        assert_eq!(games[0].logo_url.as_deref(), Some("https://cdn/logo.png"));
+    }
+
+    #[test]
+    fn featured_games_fall_back_to_the_library_image() {
+        let games = featured_games(Some(&json!([{
+            "shop": "gog",
+            "objectId": "x",
+            "title": "A game",
+            "libraryImageUrl": "https://cdn/library.png"
+        }])));
+        assert_eq!(
+            games[0].hero_url.as_deref(),
+            Some("https://cdn/library.png")
+        );
+    }
 }

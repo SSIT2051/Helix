@@ -42,11 +42,15 @@ const articles: Article[] = [
   {
     slug: "sources",
     title: "Download sources",
-    summary: "Use the community Hydra Library or point Helix at a site you have permission to index.",
+    summary: "Hydra and Yamata feeds in one library that refreshes every two days.",
     sections: [
       {
-        heading: "Hydra Library",
-        body: "The Hydra Library page in the launcher lists community sources A-Z, with their collections, reviews, copy buttons and a one-click Add to Helix action. The list is stored locally and refreshed once a day.",
+        heading: "United library",
+        body: "The launcher and the docs site share one catalogue built from the Hydra community feeds and the Yamata Launcher index. The merger deduplicates by feed URL, merges origins and tags, and runs every two days in GitHub Actions. Hydra feeds use Yamata's mirror when the original host is blocked.",
+      },
+      {
+        heading: "Browse and add",
+        body: "The launcher lists the catalogue A-Z with collections, reviews and one-click Add to Helix. The docs site has the same list with search and origin filters. Adding your own feed still works from Settings, Download sources, Add source.",
       },
       {
         heading: "Your own site",

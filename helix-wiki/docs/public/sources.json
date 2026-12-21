@@ -1,0 +1,597 @@
+{
+  "generatedAt": "2026-12-21T17:18:55+00:00",
+  "count": 42,
+  "sources": [
+    {
+      "id": "yamata-1337x-switch",
+      "title": "1337x - Switch",
+      "description": "1337x switch games torrents",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/1337x.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "use-at-your-own-risk",
+        "torrent"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-all-categories",
+      "title": "All Categories",
+      "description": "Hydra community source feed",
+      "url": "https://raw.githubusercontent.com/KekitU/rutracker-hydra-links/main/all_categories.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/all_categories.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "yamata-archive-org",
+      "title": "Archive.org",
+      "description": "Archive.org hosted roms with thousands of games for multiple platforms with direct download",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/archive-org.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "verified",
+        "direct-download"
+      ],
+      "feed": true
+    },
+    {
+      "id": "yamata-archive-org-private-collections",
+      "title": "Archive.org - Private Collections",
+      "description": "Archive.org hosted private roms collections with thousands of games for multiple platforms with direct download, Note: this source acts as a complement of the main archive.org source and may contain games that are not present in the main source, but it requires authentication to access the download links",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/archive-org-privates.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "verified",
+        "needs-auth",
+        "direct-download"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-atop-games",
+      "title": "Atop Games",
+      "description": "Hydra community source feed",
+      "url": "https://hydralinks.cloud/sources/atop-games.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/atop-games.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "yamata-blueroms",
+      "title": "Blueroms",
+      "description": "Bluerom's games collection for multiple platforms with torrent download",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/blueroms.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "trusted",
+        "torrent"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-bumyysoftware",
+      "title": "Bumyysoftware",
+      "description": "Hydra community source feed",
+      "url": "https://bumyy32.github.io/bumyysoftware.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/bumyysoftware.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-denuvopubsource",
+      "title": "Denuvopubsource",
+      "description": "Hydra community source feed",
+      "url": "https://konthe1.github.io/DenuvoPubSource.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/DenuvoPubSource.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-dodi",
+      "title": "DODI",
+      "description": "Hydra community source feed",
+      "url": "https://hydralinks.cloud/sources/dodi.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/dodi.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "yamata-edge-emu",
+      "title": "Edge emu",
+      "description": "Thousands of games with direct download for multiple platforms with direct download",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/edge-emulation.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "verified",
+        "direct-download"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-empress",
+      "title": "EMPRESS",
+      "description": "Hydra community source feed",
+      "url": "https://hydralinks.cloud/sources/empress.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/empress.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-erotorrent-ru-list",
+      "title": "Erotorrent.Ru List",
+      "description": "Hydra community source feed",
+      "url": "https://raw.githubusercontent.com/s0d4lite52spb/sodalite-hydralinks/refs/heads/main/erotorrent.ru_list.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/erotorrent.ru_list.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-fitgirl",
+      "title": "FitGirl",
+      "description": "Hydra community source feed",
+      "url": "https://hydralinks.cloud/sources/fitgirl.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/fitgirl.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-fonte-20teste",
+      "title": "Fonte%20Teste",
+      "description": "Hydra community source feed",
+      "url": "https://trash-xrl.github.io/Fonte%20teste.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/Fonte%20teste.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-fontekazumi",
+      "title": "Fontekazumi",
+      "description": "Hydra community source feed",
+      "url": "https://davidkazumisource.com/fontekazumi.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/fontekazumi.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-freetp-games",
+      "title": "Freetp Games",
+      "description": "Hydra community source feed",
+      "url": "https://hydrasources.su/freetp_games.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/freetp_games.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-gog",
+      "title": "GOG",
+      "description": "Hydra community source feed",
+      "url": "https://hydralinks.cloud/sources/gog.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/gog.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-hydra",
+      "title": "Hydra",
+      "description": "Hydra community source feed",
+      "url": "https://hydrasources.su/hydra.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/hydra.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-irishub",
+      "title": "Irishub",
+      "description": "Hydra community source feed",
+      "url": "https://raw.githubusercontent.com/irisihrz/json/refs/heads/main/irishub.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/irishub.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-kaoskrew",
+      "title": "KaOsKrew",
+      "description": "Hydra community source feed",
+      "url": "https://hydralinks.cloud/sources/kaoskrew.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/kaoskrew.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "yamata-lolroms",
+      "title": "LoLRoms",
+      "description": "thousands of games for multiple platforms with direct download",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/lolroms.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "verified",
+        "direct-download"
+      ],
+      "feed": true
+    },
+    {
+      "id": "yamata-myrient",
+      "title": "Myrient",
+      "description": "Erista hosted roms with thousands of games for multiple platforms Will be closed on April 2026",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/myrient.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "deprecated",
+        "direct-download"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-nnmclub",
+      "title": "Nnmclub",
+      "description": "Hydra community source feed",
+      "url": "https://hydrasources.su/nnmclub.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/nnmclub.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "yamata-nopaystation",
+      "title": "NoPayStation",
+      "description": "PS3, PSVita, and PSP games on pkg format with direct download",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/nopaystation-com.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "verified",
+        "direct-download"
+      ],
+      "feed": true
+    },
+    {
+      "id": "yamata-nswgame",
+      "title": "NswGame",
+      "description": "Nswgame switch games collection",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/nswgame-com.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "trusted",
+        "direct-download",
+        "captcha-hosters"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-onlinefix",
+      "title": "OnlineFix",
+      "description": "Hydra community source feed",
+      "url": "https://hydralinks.cloud/sources/onlinefix.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/onlinefix.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-rexagames",
+      "title": "RexaGames",
+      "description": "Hydra community source feed",
+      "url": "https://hydralinks.cloud/sources/rexagames.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/rexagames.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "yamata-romslab",
+      "title": "Romslab",
+      "description": "Romslab switch games collection",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/romslab.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "trusted",
+        "direct-download",
+        "captcha-hosters"
+      ],
+      "feed": true
+    },
+    {
+      "id": "yamata-romspedia",
+      "title": "Romspedia",
+      "description": "Thousands of games with direct download for multiple platforms",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/romspedia.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "verified",
+        "direct-download"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-rutor",
+      "title": "RuTor",
+      "description": "Hydra community source feed",
+      "url": "https://raw.githubusercontent.com/Wkeynhk/Rutor/refs/heads/main/rutor.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/rutor.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "yamata-rutracker",
+      "title": "RuTracker",
+      "description": "RuTracker torrent rom collection",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/rutracker.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "trusted",
+        "torrent"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-rutrackerlinux",
+      "title": "Rutrackerlinux",
+      "description": "Hydra community source feed",
+      "url": "https://raw.githubusercontent.com/Wkeynhk/RuTracker-Linux/refs/heads/main/rutrackerlinux.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/rutrackerlinux.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-shisuyssource",
+      "title": "Shisuyssource",
+      "description": "Hydra community source feed",
+      "url": "https://raw.githubusercontent.com/Shisuiicaro/source/refs/heads/main/shisuyssource.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/shisuyssource.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-skidrow",
+      "title": "Skidrow",
+      "description": "Hydra community source feed",
+      "url": "https://raw.githubusercontent.com/Merabet4mine/merabet4mine.github.io/refs/heads/master/assets/skidrow.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/skidrow.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-skidrow-cleaned",
+      "title": "Skidrow Cleaned",
+      "description": "Hydra community source feed",
+      "url": "https://raw.githubusercontent.com/Altansar69/Hydra-Library/refs/heads/main/hydra-skidrowreloaded/skidrow_cleaned.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/skidrow_cleaned.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-source",
+      "title": "Source",
+      "description": "Hydra community source feed",
+      "url": "https://raw.githubusercontent.com/denuvosanctuary/hydra/refs/heads/main/source.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/source.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-steamgg",
+      "title": "Steamgg",
+      "description": "Hydra community source feed",
+      "url": "https://raw.githubusercontent.com/Wkeynhk/Rutor/refs/heads/main/steamgg.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/steamgg.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-steamrip",
+      "title": "SteamRip",
+      "description": "Hydra community source feed",
+      "url": "https://hydralinks.cloud/sources/steamrip.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/steamrip.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "yamata-the-vault",
+      "title": "The Vault",
+      "description": "Sunset shimmer hosted roms with thousands of games for multiple platforms with direct download",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/the-vault.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "verified",
+        "direct-download"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-tinyrepacks",
+      "title": "TinyRepacks",
+      "description": "Hydra community source feed",
+      "url": "https://hydralinks.cloud/sources/tinyrepacks.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/tinyrepacks.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    },
+    {
+      "id": "yamata-toproms-collection",
+      "title": "TopRoms Collection",
+      "description": "TopRoms torrent rom collection",
+      "url": "https://lucent-toffee-6b6d8f.netlify.app/downloads/toproms.json",
+      "origins": [
+        "yamata"
+      ],
+      "tags": [
+        "trusted",
+        "torrent"
+      ],
+      "feed": true
+    },
+    {
+      "id": "hydra-xatab",
+      "title": "Xatab",
+      "description": "Hydra community source feed",
+      "url": "https://hydralinks.pages.dev/sources/xatab.json",
+      "mirrorUrl": "https://lucent-toffee-6b6d8f.netlify.app/downloads/hydra/xatab.json",
+      "origins": [
+        "hydra"
+      ],
+      "tags": [
+        "hydra"
+      ],
+      "feed": true
+    }
+  ]
+}

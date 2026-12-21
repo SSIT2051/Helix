@@ -193,28 +193,30 @@ impl State {
             "gdrive" | "onedrive" | "dropbox" => {
                 let mut config = Map::new();
                 config.insert("kind".into(), json!(self.kind));
-                let client_id = text_of(&self.oauth_client_id, cx);
-                if !client_id.trim().is_empty() {
-                    config.insert("client_id".into(), json!(client_id.trim()));
-                }
                 let existing = prefs::get();
                 let same_provider = existing
                     .get(CONFIG_KEY)
                     .and_then(|config| config.get("kind"))
                     .and_then(Value::as_str)
                     == Some(self.kind.as_str());
-                let entered = text_of(&self.oauth_client_secret, cx);
-                let secret = if entered.trim().is_empty() {
-                    if same_provider {
-                        stored_oauth_secret()
-                    } else {
-                        None
+                if !hydra_cloud_save::provider::builtin_client(&self.kind) {
+                    let client_id = text_of(&self.oauth_client_id, cx);
+                    if !client_id.trim().is_empty() {
+                        config.insert("client_id".into(), json!(client_id.trim()));
                     }
-                } else {
-                    Some(hydra_cloud_save::provider::StoredSecret::new(&entered))
-                };
-                if let Some(secret) = secret {
-                    config.insert("client_secret".into(), json!(secret));
+                    let entered = text_of(&self.oauth_client_secret, cx);
+                    let secret = if entered.trim().is_empty() {
+                        if same_provider {
+                            stored_oauth_secret()
+                        } else {
+                            None
+                        }
+                    } else {
+                        Some(hydra_cloud_save::provider::StoredSecret::new(&entered))
+                    };
+                    if let Some(secret) = secret {
+                        config.insert("client_secret".into(), json!(secret));
+                    }
                 }
                 if same_provider {
                     if let Some(token) = existing
@@ -344,51 +346,62 @@ impl State {
 
         let connectable = matches!(kind.as_str(), "gdrive" | "onedrive" | "dropbox");
         if connectable {
-            let secret_len = text_of(&self.oauth_client_secret, cx).chars().count();
-            let weak = cx.entity().downgrade();
-            rows.push(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .text_size(px(11.67))
-                            .text_color(hex(theme::MUTED))
-                            .child(tr("settings.cloud_save_connect_hint")),
-                    )
-                    .child(text_field(
-                        "cloud-save-oauth-client-id",
-                        &self.oauth_client_id,
-                        tr("settings.cloud_save_oauth_client_id"),
-                        FieldTheme::Primary,
-                    ))
-                    .child(password_field(
-                        "cloud-save-oauth-client-secret",
-                        &self.oauth_client_secret,
-                        secret_len,
-                        self.oauth_secret_visible,
-                        if self.has_oauth_secret {
-                            tr("settings.cloud_save_oauth_secret_saved")
-                        } else {
-                            tr("settings.cloud_save_oauth_client_secret")
-                        },
-                        FieldTheme::Primary,
-                        move |_, cx| {
-                            let _ = weak.update(cx, |page, cx| {
-                                page.cloud.oauth_secret_visible = !page.cloud.oauth_secret_visible;
-                                cx.notify();
-                            });
-                        },
-                    ))
-                    .child(
-                        div()
-                            .text_size(px(11.67))
-                            .text_color(hex(theme::MUTED))
-                            .child(tr("settings.cloud_save_oauth_hint")),
-                    )
-                    .into_any_element(),
-            );
+            if hydra_cloud_save::provider::builtin_client(&kind) {
+                rows.push(
+                    div()
+                        .text_size(px(11.67))
+                        .text_color(hex(theme::MUTED))
+                        .child(tr("settings.cloud_save_builtin_oauth"))
+                        .into_any_element(),
+                );
+            } else {
+                let secret_len = text_of(&self.oauth_client_secret, cx).chars().count();
+                let weak = cx.entity().downgrade();
+                rows.push(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .text_size(px(11.67))
+                                .text_color(hex(theme::MUTED))
+                                .child(tr("settings.cloud_save_connect_hint")),
+                        )
+                        .child(text_field(
+                            "cloud-save-oauth-client-id",
+                            &self.oauth_client_id,
+                            tr("settings.cloud_save_oauth_client_id"),
+                            FieldTheme::Primary,
+                        ))
+                        .child(password_field(
+                            "cloud-save-oauth-client-secret",
+                            &self.oauth_client_secret,
+                            secret_len,
+                            self.oauth_secret_visible,
+                            if self.has_oauth_secret {
+                                tr("settings.cloud_save_oauth_secret_saved")
+                            } else {
+                                tr("settings.cloud_save_oauth_client_secret")
+                            },
+                            FieldTheme::Primary,
+                            move |_, cx| {
+                                let _ = weak.update(cx, |page, cx| {
+                                    page.cloud.oauth_secret_visible =
+                                        !page.cloud.oauth_secret_visible;
+                                    cx.notify();
+                                });
+                            },
+                        ))
+                        .child(
+                            div()
+                                .text_size(px(11.67))
+                                .text_color(hex(theme::MUTED))
+                                .child(tr("settings.cloud_save_oauth_hint")),
+                        )
+                        .into_any_element(),
+                );
+            }
             rows.push(
                 button("cloud-save-connect", ButtonTheme::Primary)
                     .disabled(self.busy)
@@ -509,6 +522,58 @@ impl State {
                         .on_click(
                             cx.listener(|page: &mut SettingsPage, _, _, cx| page.cloud.test(cx)),
                         ),
+                )
+                .into_any_element(),
+        );
+        rows.push(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .text_color(hex(theme::MUTED))
+                        .child(tr("settings.cloud_save_user_data")),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.67))
+                        .text_color(hex(theme::MUTED))
+                        .child(tr("settings.cloud_save_user_data_hint")),
+                )
+                .child(
+                    button("cloud-save-user-data", ButtonTheme::Outline)
+                        .disabled(self.busy)
+                        .glyph("cloud-arrow-up", 16.)
+                        .label(tr("settings.cloud_save_user_data_backup"))
+                        .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
+                            page.cloud.busy = true;
+                            page.cloud.status =
+                                Some(tr("settings.cloud_save_user_data_backing_up"));
+                            page.cloud.status_ok = true;
+                            let weak = cx.entity().downgrade();
+                            crate::services::user_data_backup::backup(cx, move |result, cx| {
+                                let _ = weak.update(cx, |page, cx| {
+                                    page.cloud.busy = false;
+                                    match result {
+                                        Ok(count) => {
+                                            page.cloud.status = Some(app::tr_with(
+                                                "settings.cloud_save_user_data_done",
+                                                &[("count", count.to_string().into())],
+                                            ));
+                                            page.cloud.status_ok = true;
+                                        }
+                                        Err(error) => {
+                                            log::error!("User data backup: {error}");
+                                            page.cloud.status =
+                                                Some(tr("settings.cloud_save_user_data_failed"));
+                                            page.cloud.status_ok = false;
+                                        }
+                                    }
+                                    cx.notify();
+                                });
+                            });
+                        })),
                 )
                 .into_any_element(),
         );

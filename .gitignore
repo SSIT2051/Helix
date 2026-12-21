@@ -32,3 +32,5 @@ node_modules/
 .openhands/
 .wrangler/
 helix-site/dist/
+helix-wiki/docs/.vitepress/dist/
+helix-wiki/docs/.vitepress/cache/

@@ -158,8 +158,8 @@ pub trait CloudProvider: Send + Sync {
     fn test(&self) -> Result<()>;
 }
 
-/// The provider from the stored preferences.
-pub fn from_db(db: &Arc<Db>) -> Result<Arc<dyn CloudProvider>> {
+/// The storage from the stored preferences, without the snapshot layer.
+pub fn store_from_db(db: &Arc<Db>) -> Result<Arc<dyn Store>> {
     let prefs: Option<Value> = db.get(keys::USER_PREFERENCES);
     let value = prefs
         .as_ref()
@@ -222,7 +222,14 @@ pub fn from_db(db: &Arc<Db>) -> Result<Arc<dyn CloudProvider>> {
             return fail("cloud_save_rclone_removed");
         }
     };
-    Ok(Arc::new(SnapshotStore { store }))
+    Ok(store)
+}
+
+/// The provider from the stored preferences.
+pub fn from_db(db: &Arc<Db>) -> Result<Arc<dyn CloudProvider>> {
+    Ok(Arc::new(SnapshotStore {
+        store: store_from_db(db)?,
+    }))
 }
 
 /// Whether a usable provider is configured, without building its client.
@@ -486,6 +493,21 @@ impl Store for WebDavStore {
     }
 }
 
+/// The public Dropbox app key (OAuth client ID) for Helix's built-in app.
+/// A desktop public client ships this value; the app secret is never used.
+/// Override it with `HELIX_DROPBOX_APP_KEY` for a different app.
+const BUILTIN_DROPBOX_APP_KEY: &str = "sn6k69b5m144u7e";
+
+/// The client ID Helix can use without the user pasting one.
+pub fn builtin_client_id(kind: &str) -> Option<String> {
+    OAuthProvider::from_kind(kind).and_then(env_client_id)
+}
+
+/// Whether `kind` has a client Helix can use without the user pasting an ID.
+pub fn builtin_client(kind: &str) -> bool {
+    builtin_client_id(kind).is_some()
+}
+
 fn native_credentials(
     provider: OAuthProvider,
     client_id: &str,
@@ -521,30 +543,38 @@ fn runtime_env(name: &str) -> Option<String> {
         .filter(|value| !value.trim().is_empty())
 }
 
+/// The build script emits every OAuth key, using an empty string when unset.
+fn build_env(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
 fn env_client_id(provider: OAuthProvider) -> Option<String> {
     match provider {
         OAuthProvider::GoogleDrive => runtime_env("HELIX_GOOGLE_CLIENT_ID")
-            .or_else(|| option_env!("HYDRA_BUILD_HELIX_GOOGLE_CLIENT_ID").map(str::to_string)),
+            .or_else(|| build_env(option_env!("HYDRA_BUILD_HELIX_GOOGLE_CLIENT_ID"))),
         OAuthProvider::OneDrive => runtime_env("HELIX_ONEDRIVE_CLIENT_ID")
-            .or_else(|| option_env!("HYDRA_BUILD_HELIX_ONEDRIVE_CLIENT_ID").map(str::to_string)),
+            .or_else(|| build_env(option_env!("HYDRA_BUILD_HELIX_ONEDRIVE_CLIENT_ID"))),
         OAuthProvider::Dropbox => runtime_env("HELIX_DROPBOX_CLIENT_ID")
             .or_else(|| runtime_env("HELIX_DROPBOX_APP_KEY"))
-            .or_else(|| option_env!("HYDRA_BUILD_HELIX_DROPBOX_CLIENT_ID").map(str::to_string))
-            .or_else(|| option_env!("HYDRA_BUILD_HELIX_DROPBOX_APP_KEY").map(str::to_string)),
+            .or_else(|| build_env(option_env!("HYDRA_BUILD_HELIX_DROPBOX_CLIENT_ID")))
+            .or_else(|| build_env(option_env!("HYDRA_BUILD_HELIX_DROPBOX_APP_KEY")))
+            .or_else(|| Some(BUILTIN_DROPBOX_APP_KEY.to_string())),
     }
 }
 
 fn env_client_secret(provider: OAuthProvider) -> Option<String> {
     match provider {
         OAuthProvider::GoogleDrive => runtime_env("HELIX_GOOGLE_CLIENT_SECRET")
-            .or_else(|| option_env!("HYDRA_BUILD_HELIX_GOOGLE_CLIENT_SECRET").map(str::to_string)),
-        OAuthProvider::OneDrive => runtime_env("HELIX_ONEDRIVE_CLIENT_SECRET").or_else(|| {
-            option_env!("HYDRA_BUILD_HELIX_ONEDRIVE_CLIENT_SECRET").map(str::to_string)
-        }),
+            .or_else(|| build_env(option_env!("HYDRA_BUILD_HELIX_GOOGLE_CLIENT_SECRET"))),
+        OAuthProvider::OneDrive => runtime_env("HELIX_ONEDRIVE_CLIENT_SECRET")
+            .or_else(|| build_env(option_env!("HYDRA_BUILD_HELIX_ONEDRIVE_CLIENT_SECRET"))),
         OAuthProvider::Dropbox => runtime_env("HELIX_DROPBOX_CLIENT_SECRET")
             .or_else(|| runtime_env("HELIX_DROPBOX_APP_SECRET"))
-            .or_else(|| option_env!("HYDRA_BUILD_HELIX_DROPBOX_CLIENT_SECRET").map(str::to_string))
-            .or_else(|| option_env!("HYDRA_BUILD_HELIX_DROPBOX_APP_SECRET").map(str::to_string)),
+            .or_else(|| build_env(option_env!("HYDRA_BUILD_HELIX_DROPBOX_CLIENT_SECRET")))
+            .or_else(|| build_env(option_env!("HYDRA_BUILD_HELIX_DROPBOX_APP_SECRET"))),
     }
 }
 
@@ -1408,6 +1438,17 @@ mod tests {
         assert_eq!(flat_key("a b").unwrap(), "a%20b");
         assert!(flat_key("").is_err());
         assert!(flat_key(&"a".repeat(241)).is_err());
+    }
+
+    #[test]
+    fn dropbox_uses_the_builtin_public_client() {
+        assert!(builtin_client("dropbox"));
+        assert!(!builtin_client("unknown"));
+        let credentials = native_credentials(OAuthProvider::Dropbox, "", "").unwrap();
+        assert!(!credentials.client_id.is_empty());
+        assert_eq!(build_env(Some("")), None);
+        assert_eq!(build_env(Some("  ")), None);
+        assert_eq!(build_env(Some(" id ")), Some("id".into()));
     }
 
     #[test]

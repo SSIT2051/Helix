@@ -35,8 +35,8 @@ use crate::theme::{self, black, ease, hex, white};
 
 const ROW_PITCH: f32 = 42.0;
 /// The profile dropdown's items at most (See profile, Notifications, Friends,
-/// Need help for subscribers, Sign out).
-const MENU_ITEMS: usize = 5;
+/// Need help for subscribers, Customize profile, Sign out).
+const MENU_ITEMS: usize = 6;
 const ROW_HEIGHT: f32 = 36.0;
 const LABEL_LINE_HEIGHT: f32 = 1.35;
 const LABEL_VERTICAL_OFFSET: f32 = 1.;
@@ -2025,6 +2025,20 @@ impl Sidebar {
                     })),
                 )
             })
+            .child(
+                item(
+                    "menu-customize",
+                    "bp-sparkle",
+                    self.shared.tr("user_profile.customize_profile"),
+                    false,
+                    [None, None],
+                )
+                .map(|el| self.menu_item_keys(el, self.menu_len - 2, cx))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    close(this, cx);
+                    crate::services::profile_customization::open(cx);
+                })),
+            )
             .child(menu_surface::separator_in(
                 menu_surface::Slots::PROFILE_MENU,
             ))
