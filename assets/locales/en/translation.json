@@ -4156,7 +4156,13 @@
     "account_username_invalid": "Use 3–24 lowercase letters, numbers or underscores for the username.",
     "account_password_short": "Use a password of at least 8 characters.",
     "account_required": "Sign in to continue.",
-    "account_failed": "Could not reach the Helix account service. Check your connection and try again."
+    "account_failed": "Could not reach the Helix account service. Check your connection and try again.",
+    "global_chart": "Global chart",
+    "chart_empty": "No playtime recorded yet. Play a game while signed in to join the chart.",
+    "playtime_hours": "{{hours}} h",
+    "playtime_minutes": "{{minutes}} min",
+    "games_played_one": "{{count}} game",
+    "games_played_other": "{{count}} games"
   },
   "hydra_library": {
     "title": "Hydra Library",
@@ -4217,7 +4223,7 @@
     "helix": "Sign in with Helix",
     "helix_hint": "Community, the global chart, reviews and a profile you can customize.",
     "hydra": "Sign in with Hydra",
-    "hydra_hint": "Keep your Hydra achievements, playtime, cloud saves and friends.",
+    "hydra_hint": "Keep your Hydra achievements, playtime and friends.",
     "hydra_required": "This action uses your Hydra account. You can still sign in with Helix for the community and the Helix chart.",
     "local": "Continue without an account",
     "local_hint": "Use a local profile with your own name, avatar and banner. Everything stays on this device.",
@@ -4251,6 +4257,20 @@
     "invalid_color": "Use a color like #729b1b.",
     "invalid_manifest": "That file is not a valid Helix customization.",
     "export_failed": "Could not export the customization.",
-    "save_failed": "Could not save the customization."
+    "save_failed": "Could not save the customization.",
+    "add_avatar": "Add avatar",
+    "add_banner": "Add banner",
+    "add_decoration": "Add decoration",
+    "asset_imported": "Profile asset added.",
+    "asset_format": "Use a supported image format.",
+    "asset_read": "Could not read that file.",
+    "asset_dimensions": "Could not read that image size.",
+    "asset_dir": "Could not create the profile asset folder.",
+    "asset_write": "Could not copy that asset into your profile.",
+    "customization_avatar_not_square": "Avatar images must be square.",
+    "customization_banner_aspect": "Banner images must be 680x240 (or the same ratio).",
+    "customization_asset_too_large": "That file is larger than the profile asset limit.",
+    "customization_format_not_allowed": "That format is not allowed for this asset.",
+    "customization_dimensions_invalid": "That image is too large or empty."
   }
 }

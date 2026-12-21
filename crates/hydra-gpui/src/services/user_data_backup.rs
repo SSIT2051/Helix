@@ -4,9 +4,13 @@
 
 use std::sync::Arc;
 
+use base64::Engine as _;
 use gpui::App;
 use hydra_cloud_save::provider;
-use hydra_cloud_save::user_data::{self, ACHIEVEMENTS, CUSTOMIZATION, PLAYTIME, PROFILE};
+use hydra_cloud_save::user_data::{
+    self, ACHIEVEMENTS, CUSTOMIZATION, CUSTOMIZATION_ASSETS, PLAYTIME, PROFILE,
+};
+use hydra_core::profile_customization::ProfileCustomization;
 use hydra_db::keys;
 use serde_json::{Map, Value, json};
 
@@ -71,12 +75,43 @@ fn collect() -> Result<Vec<(&'static str, Vec<u8>)>, String> {
         }
     }
 
+    let assets = customization_assets(&customization);
+
     Ok(vec![
         (ACHIEVEMENTS, encode(&Value::Object(achievements))?),
         (PLAYTIME, encode(&Value::Object(playtime))?),
         (PROFILE, encode(&profile)?),
         (CUSTOMIZATION, encode(&customization)?),
+        (CUSTOMIZATION_ASSETS, encode(&Value::Object(assets))?),
     ])
+}
+
+/// The imported profile assets, base64 encoded under their file names, so a
+/// backup carries the pictures and not only their manifest entries.
+fn customization_assets(value: &Value) -> Map<String, Value> {
+    let mut files = Map::new();
+    let Ok(customization) = serde_json::from_value::<ProfileCustomization>(value.clone()) else {
+        return files;
+    };
+    for asset in customization.assets() {
+        let Some(path) = crate::services::profile_customization::asset_path(asset) else {
+            continue;
+        };
+        let Ok(bytes) = std::fs::read(path) else {
+            continue;
+        };
+        files.insert(
+            asset.file_name.clone(),
+            json!({
+                "kind": format!("{:?}", asset.kind).to_lowercase(),
+                "format": asset.format.extension(),
+                "width": asset.width,
+                "height": asset.height,
+                "data": base64::engine::general_purpose::STANDARD.encode(bytes),
+            }),
+        );
+    }
+    files
 }
 
 fn upload(
@@ -121,5 +156,7 @@ mod tests {
         assert_eq!(PLAYTIME, "playtime");
         assert_eq!(PROFILE, "profile");
         assert_eq!(CUSTOMIZATION, "customization");
+        assert_eq!(CUSTOMIZATION_ASSETS, "customization-assets");
+        assert!(hydra_cloud_save::user_data::validate_namespace(CUSTOMIZATION_ASSETS).is_ok());
     }
 }

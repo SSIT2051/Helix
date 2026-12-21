@@ -31,7 +31,7 @@ features:
     details: When you connect storage, achievements, playtime and profile settings sync with your saves.
   - icon: 🎨
     title: Make it yours
-    details: Avatar, banner, decorations, effects, nameplates, borders and themes with safe import and export.
+    details: Avatar, banner and decoration images, colors, and a portable manifest with safe import and export. Files stay on your machine or in your own cloud storage.
   - icon: 🔐
     title: Local by default
     details: The launcher works without an account. Tokens stay in the OS keychain and profile visibility is opt-in.

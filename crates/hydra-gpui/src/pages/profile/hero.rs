@@ -194,6 +194,24 @@ impl ProfilePage {
             self.customization = crate::services::profile_customization::load();
             self.customization_revision = revision;
         }
+        let custom_avatar = self
+            .customization
+            .avatar
+            .as_ref()
+            .and_then(crate::services::profile_customization::asset_path)
+            .map(|path| SharedString::from(path.to_string_lossy()));
+        let custom_banner = self
+            .customization
+            .banner
+            .as_ref()
+            .and_then(crate::services::profile_customization::asset_path)
+            .map(|path| SharedString::from(path.to_string_lossy()));
+        let custom_decoration = self
+            .customization
+            .decoration
+            .as_ref()
+            .and_then(crate::services::profile_customization::asset_path)
+            .map(|path| SharedString::from(path.to_string_lossy()));
         let (from, to) = if self.customization.updated_at > 0 {
             (
                 crate::services::profile_customization::rgba(&self.customization.primary_color),
@@ -209,7 +227,7 @@ impl ProfilePage {
                 linear_color_stop(rgba_u8(to), 1.),
             )
         };
-        let has_banner = self.banner.is_some();
+        let has_banner = custom_banner.is_some() || self.banner.is_some();
         let banner = self.banner.clone();
         let name: SharedString = self
             .profile
@@ -459,7 +477,20 @@ impl ProfilePage {
                 )
             })
             .on_click(cx.listener(|page, _, window, cx| page.open_avatar(window, cx)))
-            .child(super::rail::profile_avatar(avatar, has_avatar, 96.));
+            .child(if let Some(custom) = custom_avatar {
+                super::rail::profile_avatar(Some(custom), true, 96.)
+            } else {
+                super::rail::profile_avatar(avatar, has_avatar, 96.)
+            })
+            .children(custom_decoration.map(|decoration| {
+                img(decoration)
+                    .absolute()
+                    .top(px(-8.))
+                    .left(px(-8.))
+                    .size(px(112.))
+                    .object_fit(gpui::ObjectFit::Contain)
+                    .id("profile-custom-decoration")
+            }));
         let mut actions: Vec<AnyElement> = Vec::new();
         if loaded {
             match relation {
@@ -629,22 +660,33 @@ impl ProfilePage {
             .map(|d| {
                 crate::custom_theme::apply::surface(d, crate::custom_theme::slot::PROFILE_HERO, 0.)
             })
-            .map(|d| match banner {
-                // img.profile-hero__background-image
-                Some(image) => d.child(
-                    img(image)
-                        .absolute()
-                        .inset_0()
-                        .size_full()
-                        .object_fit(gpui::ObjectFit::Cover)
-                        .map(|i| {
-                            crate::custom_theme::apply::base(
-                                i,
-                                crate::custom_theme::slot::PROFILE_HERO_BACKGROUND_IMAGE,
-                            )
-                        }),
-                ),
-                None => d.bg(gradient()),
+            .map(|d| {
+                if let Some(image) = custom_banner.clone() {
+                    return d.child(
+                        img(image)
+                            .absolute()
+                            .inset_0()
+                            .size_full()
+                            .object_fit(gpui::ObjectFit::Cover),
+                    );
+                }
+                match banner {
+                    // img.profile-hero__background-image
+                    Some(image) => d.child(
+                        img(image)
+                            .absolute()
+                            .inset_0()
+                            .size_full()
+                            .object_fit(gpui::ObjectFit::Cover)
+                            .map(|i| {
+                                crate::custom_theme::apply::base(
+                                    i,
+                                    crate::custom_theme::slot::PROFILE_HERO_BACKGROUND_IMAGE,
+                                )
+                            }),
+                    ),
+                    None => d.bg(gradient()),
+                }
             })
             .child(
                 div()

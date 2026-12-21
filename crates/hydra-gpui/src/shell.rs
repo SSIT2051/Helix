@@ -1545,17 +1545,6 @@ impl Render for Shell {
                 }),
             )
             .children(
-                crate::services::auth_choice::entity(cx)
-                    .filter(|_| !crate::big_picture::is_open())
-                    .map(|choice| {
-                        crate::overlay::window_layer(
-                            window,
-                            crate::overlay::priority::MODAL,
-                            choice,
-                        )
-                    }),
-            )
-            .children(
                 crate::services::cloud_onboarding::entity(cx)
                     .filter(|_| !crate::big_picture::is_open())
                     .map(|onboarding| {

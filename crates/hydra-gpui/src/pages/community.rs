@@ -19,9 +19,10 @@ use crate::services::community::{self, Comment, Post, Thread};
 use crate::theme::{self, hex, white};
 use crate::ui_thread;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum View {
     List,
+    Chart,
     Thread(String),
     Compose,
     Account,
@@ -33,6 +34,8 @@ pub struct CommunityPage {
     posts: Vec<Post>,
     thread: Option<Thread>,
     loading: bool,
+    chart: Vec<hydra_helix_account::ChartEntry>,
+    chart_loading: bool,
     busy: bool,
     error: Option<String>,
     compose_title: Entity<EditableTextState>,
@@ -113,6 +116,8 @@ impl CommunityPage {
             posts: Vec::new(),
             thread: None,
             loading: false,
+            chart: Vec::new(),
+            chart_loading: false,
             busy: false,
             error: None,
             compose_title,
@@ -157,6 +162,30 @@ impl CommunityPage {
                     match result {
                         Ok(posts) => page.posts = posts,
                         Err(error) => page.error = Some(error),
+                    }
+                    cx.notify();
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn load_chart(&mut self, cx: &mut Context<Self>) {
+        if self.chart_loading {
+            return;
+        }
+        self.chart_loading = true;
+        self.error = None;
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "helix-chart",
+            || hydra_helix_account::global_chart(50),
+            move |result, cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.chart_loading = false;
+                    match result {
+                        Ok(rows) => page.chart = rows,
+                        Err(error) => page.error = Some(error.to_string()),
                     }
                     cx.notify();
                 });
@@ -572,8 +601,8 @@ impl CommunityPage {
             .into_any_element()
     }
 
-    fn list(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let header = div()
+    fn feed_header(&self, chart: bool, cx: &mut Context<Self>) -> AnyElement {
+        div()
             .flex()
             .items_center()
             .justify_between()
@@ -588,9 +617,10 @@ impl CommunityPage {
                             .cursor_pointer()
                             .on_click(cx.listener(|page: &mut Self, _, _, cx| {
                                 page.sort = "new";
+                                page.view = View::List;
                                 page.load(cx);
                             }))
-                            .child(self.tab(tr("community.new"), self.sort == "new")),
+                            .child(self.tab(tr("community.new"), !chart && self.sort == "new")),
                     )
                     .child(
                         div()
@@ -598,9 +628,20 @@ impl CommunityPage {
                             .cursor_pointer()
                             .on_click(cx.listener(|page: &mut Self, _, _, cx| {
                                 page.sort = "top";
+                                page.view = View::List;
                                 page.load(cx);
                             }))
-                            .child(self.tab(tr("community.top"), self.sort == "top")),
+                            .child(self.tab(tr("community.top"), !chart && self.sort == "top")),
+                    )
+                    .child(
+                        div()
+                            .id("community-chart-tab")
+                            .cursor_pointer()
+                            .on_click(cx.listener(|page: &mut Self, _, _, cx| {
+                                page.view = View::Chart;
+                                page.load_chart(cx);
+                            }))
+                            .child(self.tab(tr("community.global_chart"), chart)),
                     ),
             )
             .child(
@@ -628,7 +669,13 @@ impl CommunityPage {
                     .child(
                         button("community-refresh", ButtonTheme::Outline)
                             .label(tr("community.refresh"))
-                            .on_click(cx.listener(|page: &mut Self, _, _, cx| page.load(cx))),
+                            .on_click(cx.listener(move |page: &mut Self, _, _, cx| {
+                                if page.view == View::Chart {
+                                    page.load_chart(cx);
+                                } else {
+                                    page.load(cx);
+                                }
+                            })),
                     )
                     .child(
                         button("community-website", ButtonTheme::Outline)
@@ -646,7 +693,149 @@ impl CommunityPage {
                                 cx.notify();
                             })),
                     ),
-            );
+            )
+            .into_any_element()
+    }
+
+    fn chart(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let body: AnyElement = if self.chart_loading && self.chart.is_empty() {
+            div()
+                .py(px(60.))
+                .flex()
+                .justify_center()
+                .text_color(hex(theme::MUTED))
+                .child(tr("community.loading"))
+                .into_any_element()
+        } else if self.chart.is_empty() {
+            div()
+                .py(px(60.))
+                .flex()
+                .justify_center()
+                .text_color(hex(theme::MUTED))
+                .child(tr("community.chart_empty"))
+                .into_any_element()
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .children(self.chart.iter().enumerate().map(|(index, entry)| {
+                    let name = entry
+                        .display_name
+                        .clone()
+                        .filter(|name| !name.is_empty())
+                        .unwrap_or_else(|| entry.username.clone());
+                    let initial = name
+                        .chars()
+                        .next()
+                        .unwrap_or('?')
+                        .to_uppercase()
+                        .to_string();
+                    let hours = entry.playtime_seconds / 3600;
+                    let minutes = (entry.playtime_seconds % 3600) / 60;
+                    let playtime = if hours > 0 {
+                        app::tr_with(
+                            "community.playtime_hours",
+                            &[("hours", format!("{hours}").into())],
+                        )
+                    } else {
+                        app::tr_with(
+                            "community.playtime_minutes",
+                            &[("minutes", format!("{minutes}").into())],
+                        )
+                    };
+                    div()
+                        .id(SharedString::from(format!("helix-chart-{index}")))
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .p(px(12.))
+                        .rounded(px(8.))
+                        .bg(white(0.04))
+                        .child(
+                            div()
+                                .w(px(28.))
+                                .flex_none()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(if index < 3 {
+                                    hex(theme::MUTED)
+                                } else {
+                                    hex(theme::BODY)
+                                })
+                                .child(format!("#{}", index + 1)),
+                        )
+                        .child(
+                            div()
+                                .size(px(36.))
+                                .flex_none()
+                                .rounded_full()
+                                .bg(hex(theme::BRAND_RED))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(white(1.0))
+                                .child(initial),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .text_size(px(14.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(hex(theme::BODY))
+                                        .child(name),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(hex(theme::MUTED))
+                                        .child(format!("@{}", entry.username)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .items_end()
+                                .child(
+                                    div()
+                                        .text_size(px(14.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(hex(theme::BODY))
+                                        .child(playtime),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(hex(theme::MUTED))
+                                        .child(tr_count(
+                                            "community.games_played",
+                                            entry.games_played as f64,
+                                            &[],
+                                        )),
+                                ),
+                        )
+                }))
+                .into_any_element()
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(self.feed_header(true, cx))
+            .child(body)
+            .into_any_element()
+    }
+
+    fn list(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let header = self.feed_header(false, cx);
         let body: AnyElement = if self.loading && self.posts.is_empty() {
             div()
                 .py(px(60.))
@@ -1113,6 +1302,7 @@ impl Render for CommunityPage {
         let now = Instant::now();
         let body = match self.view.clone() {
             View::List => self.list(cx),
+            View::Chart => self.chart(cx),
             View::Compose => self.compose(cx),
             View::Thread(_) => self.thread_view(cx),
             View::Account => self.account(cx),

@@ -18,6 +18,7 @@ pub const ACHIEVEMENTS: &str = "achievements";
 pub const PLAYTIME: &str = "playtime";
 pub const PROFILE: &str = "profile";
 pub const CUSTOMIZATION: &str = "customization";
+pub const CUSTOMIZATION_ASSETS: &str = "customization-assets";
 
 /// One namespace's last known state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,7 +175,14 @@ pub fn upload_namespaces(
         {
             continue;
         }
-        put_namespace(store, &mut manifest, namespace, bytes, updated_at, device_id)?;
+        put_namespace(
+            store,
+            &mut manifest,
+            namespace,
+            bytes,
+            updated_at,
+            device_id,
+        )?;
         uploaded += 1;
     }
     Ok(uploaded)

@@ -74,9 +74,9 @@ pub enum AddCustomPathResult {
 /// stubs: they log `TODO(cloud-save): <action>` and, where the action needs
 /// no backend, run the UI part (opening a modal).
 pub trait CloudSaveActions {
-    /// The hero widget: sign-in or provider setup, then the modal.
+    /// The hero widget: provider setup when needed, then the modal.
     fn open_manager(&self) {
-        todo("open manager (sign-in / Hydra Cloud access check)");
+        todo("open manager (provider setup)");
         open_panel_modal(false);
     }
 

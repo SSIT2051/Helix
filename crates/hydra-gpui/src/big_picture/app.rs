@@ -427,9 +427,6 @@ impl Render for BigPicture {
             // portals (deferred, priority 2)
             .children(keyboard_dock.map(|dock| gpui::deferred(dock).priority(3)))
             .children(cloud_gift_modal(window, cx))
-            .children(crate::services::auth_choice::entity(cx).map(|choice| {
-                crate::overlay::window_layer(window, crate::overlay::priority::TOP_MODAL, choice)
-            }))
             .children(diagnostics)
             .child(nav::elements::commit_probe(navigation_revision))
     }

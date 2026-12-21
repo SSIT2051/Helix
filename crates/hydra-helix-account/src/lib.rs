@@ -330,6 +330,50 @@ pub fn sign_out(db: &Db) {
     let _ = clear(db);
 }
 
+/// One row of the public playtime chart.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct ChartEntry {
+    pub id: String,
+    pub username: String,
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub avatar_url: Option<String>,
+    #[serde(default)]
+    pub playtime_seconds: i64,
+    #[serde(default)]
+    pub games_played: i64,
+}
+
+fn parse_chart(body: &str) -> Result<Vec<ChartEntry>> {
+    serde_json::from_str(body).map_err(|e| Error(format!("helix_chart_response: {e}")))
+}
+
+/// The public playtime chart. It needs no session: the view exposes only
+/// username, display name, avatar and totals.
+pub fn global_chart(limit: usize) -> Result<Vec<ChartEntry>> {
+    let limit = limit.clamp(1, 100);
+    let client = client()?;
+    let url = format!(
+        "{}/rest/v1/public_profiles?select=id,username,display_name,avatar_url,playtime_seconds,games_played&playtime_seconds=gt.0&order=playtime_seconds.desc,games_played.desc,created_at.asc&limit={limit}",
+        supabase_url().trim_end_matches('/')
+    );
+    let response = client
+        .get(url)
+        .header("apikey", supabase_anon_key())
+        .bearer_auth(supabase_anon_key())
+        .send()
+        .map_err(|e| Error(format!("helix_chart_network: {e}")))?;
+    let status = response.status().as_u16();
+    let body = response
+        .text()
+        .map_err(|e| Error(format!("helix_chart_read: {e}")))?;
+    if !(200..300).contains(&status) {
+        return Err(auth_error(status, &body));
+    }
+    parse_chart(&body)
+}
+
 /// Add one finished session to the account's leaderboard totals.
 pub fn record_playtime(
     db: &Db,
@@ -400,6 +444,24 @@ mod tests {
         record_playtime(&db, "helix-test", "smoke", "Helix smoke test", 6).unwrap();
         clear(&db).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn chart_rows_parse_from_the_public_view() {
+        let rows = parse_chart(
+            r#"[{"id":"u1","username":"alice","display_name":"Alice","avatar_url":null,"playtime_seconds":7260,"games_played":3}]"#,
+        )
+        .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].username, "alice");
+        assert_eq!(rows[0].playtime_seconds, 7260);
+        assert_eq!(rows[0].games_played, 3);
+        assert!(rows[0].display_name.as_deref() == Some("Alice"));
+    }
+
+    #[test]
+    fn chart_rejects_a_non_array() {
+        assert!(parse_chart("{}").is_err());
     }
 
     #[test]
