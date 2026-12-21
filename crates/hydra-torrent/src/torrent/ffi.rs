@@ -18,6 +18,11 @@ pub struct Status {
     pub state: i32,
     pub metadata: i32,
 }
+#[cfg(any(torrent_stub, feature = "torrent-stub"))]
+mod stub;
+#[cfg(any(torrent_stub, feature = "torrent-stub"))]
+use stub::*;
+#[cfg(not(any(torrent_stub, feature = "torrent-stub")))]
 #[link(name = "hydra_torrent_bridge")]
 extern "C" {
     fn ht_error() -> *mut c_char;
