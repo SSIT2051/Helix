@@ -654,7 +654,7 @@ fn main() {
             });
             // HYDRA_DEV_AUTH_WINDOW=1: the sign-in window at startup (to look at it)
             if std::env::var_os("HYDRA_DEV_AUTH_WINDOW").is_some() {
-                services::auth_window::open(services::auth_window::Page::SignIn, cx);
+                services::auth::sign_in_hydra(cx);
             }
             // HYDRA_DEV_FRIENDS_WINDOW=1 (or =add): the friends window at startup;
             // =prefetch: the profile menu's prefetch, then the window 4s later

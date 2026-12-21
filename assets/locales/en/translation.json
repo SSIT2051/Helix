@@ -4195,6 +4195,7 @@
     "helix_hint": "Community, the global chart, reviews and a profile you can customize.",
     "hydra": "Sign in with Hydra",
     "hydra_hint": "Keep your Hydra achievements, playtime, cloud saves and friends.",
+    "hydra_required": "This action uses your Hydra account. You can still sign in with Helix for the community and the Helix chart.",
     "local": "Continue without an account",
     "local_hint": "Use a local profile with your own name, avatar and banner. Everything stays on this device.",
     "continue": "Not now"

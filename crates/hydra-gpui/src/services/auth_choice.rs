@@ -6,10 +6,10 @@ use std::time::Instant;
 
 use gpui::{
     App, AppContext, Context, Entity, FocusHandle, Global, InteractiveElement, IntoElement,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::*, px,
 };
 
-use super::auth_window::Page;
 use crate::app::tr;
 use crate::components::modal::{ModalAnim, ModalSpec, modal_frame_sized};
 use crate::theme::{self, hex};
@@ -19,8 +19,18 @@ const WIDTH: f32 = 440.;
 /// The community page opens its Helix account form for this query.
 pub const HELIX_ACCOUNT_ROUTE: &str = "/community?account=1";
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    /// A general sign-in: Helix and Hydra are equally useful.
+    General,
+    /// A Hydra-only action (reviews, screenshots, cloud saves, ...): the
+    /// chooser says so, but still offers both accounts.
+    Hydra,
+}
+
 struct Open {
     anim: ModalAnim,
+    purpose: Purpose,
 }
 
 pub struct AuthChoice {
@@ -46,17 +56,25 @@ pub fn entity(cx: &App) -> Option<Entity<AuthChoice>> {
 }
 
 pub fn open(cx: &mut App) {
+    open_with(Purpose::General, cx);
+}
+
+/// The chooser for an action only a Hydra account can complete.
+pub fn open_for_hydra(cx: &mut App) {
+    open_with(Purpose::Hydra, cx);
+}
+
+fn open_with(purpose: Purpose, cx: &mut App) {
     let Some(entity) = entity(cx) else { return };
     entity.update(cx, |choice, cx| {
-        if choice
-            .current
-            .as_ref()
-            .is_some_and(|open| !open.anim.closing)
-        {
+        if let Some(open) = choice.current.as_mut().filter(|open| !open.anim.closing) {
+            open.purpose = purpose;
+            cx.notify();
             return;
         }
         choice.current = Some(Open {
             anim: ModalAnim::opening(),
+            purpose,
         });
         cx.notify();
     });
@@ -140,11 +158,23 @@ impl Render for AuthChoice {
             window.focus(&self.focus, cx);
         }
         let anim = open.anim.clone();
+        let hydra = open.purpose == Purpose::Hydra;
         let body = div()
             .w_full()
             .flex()
             .flex_col()
             .gap(px(10.))
+            .when(hydra, |d| {
+                d.child(
+                    div()
+                        .p(px(10.))
+                        .rounded(px(6.))
+                        .bg(theme::white(0.04))
+                        .text_size(px(12.))
+                        .text_color(hex(theme::MUTED))
+                        .child(tr("auth_choice.hydra_required")),
+                )
+            })
             .child(self.option(
                 "auth-choice-helix",
                 tr("auth_choice.helix"),
@@ -161,7 +191,7 @@ impl Render for AuthChoice {
                 tr("auth_choice.hydra_hint"),
                 |choice, cx| {
                     choice.close(cx);
-                    super::auth_window::open(Page::SignIn, cx);
+                    super::auth::sign_in_hydra(cx);
                 },
                 cx,
             ))
@@ -238,5 +268,16 @@ mod tests {
         let translations = english();
         assert_eq!(translations["auth_choice"]["helix"], "Sign in with Helix");
         assert_eq!(translations["auth_choice"]["hydra"], "Sign in with Hydra");
+    }
+
+    #[test]
+    fn hydra_context_keeps_both_choices() {
+        let translations = english();
+        assert!(
+            translations["auth_choice"]["hydra_required"]
+                .as_str()
+                .is_some_and(|text| text.contains("Hydra account"))
+        );
+        assert_eq!(translations["auth_choice"]["helix"], "Sign in with Helix");
     }
 }

@@ -337,9 +337,7 @@ pub fn on_steam_openid_return(result: OpenIdReturn, cx: &mut App) {
 
 pub(super) fn on_action(action: &str, cx: &mut App) {
     match action {
-        "sign-in" => {
-            crate::services::auth_window::open(crate::services::auth_window::Page::SignIn, cx)
-        }
+        "sign-in" => crate::services::auth::sign_in(cx),
         "connect" => connect(cx),
         "sync" => {
             steam_sync::start(Origin::Manual);

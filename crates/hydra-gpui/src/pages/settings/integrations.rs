@@ -240,9 +240,7 @@ fn load_ra_avatar(cx: &mut App) {
 
 fn ra_action(action: &str, cx: &mut App) {
     match action {
-        "sign-in" => {
-            crate::services::auth_window::open(crate::services::auth_window::Page::SignIn, cx)
-        }
+        "sign-in" => crate::services::auth::sign_in(cx),
         "connect" => crate::retroachievements_window::open(cx),
         "sync" => ra_sync(cx),
         "disconnect" => ra_open_disconnect(cx),

@@ -1,5 +1,5 @@
-//! Signing in (the auth window in auth_window.rs) and out (a confirmation
-//! modal, then [`sign_out`]).
+//! Signing in through the Helix/Hydra chooser and out (a confirmation modal,
+//! then [`sign_out`]).
 
 use gpui::App;
 use hydra_db::keys;
@@ -10,8 +10,14 @@ use crate::components::modal::{self, Confirm};
 use crate::components::toast;
 use crate::shell;
 
-/// The auth window on its sign-in page.
+/// The two-option chooser. Feature prompts call this too, with the Hydra
+/// hint: only a Hydra account can complete those actions.
 pub fn sign_in(cx: &mut App) {
+    super::auth_choice::open_for_hydra(cx);
+}
+
+/// The Hydra webview on its sign-in page, behind the chooser's Hydra button.
+pub fn sign_in_hydra(cx: &mut App) {
     super::auth_window::open(super::auth_window::Page::SignIn, cx);
 }
 

@@ -299,9 +299,7 @@ fn connection_id(cx: &App) -> Option<String> {
 
 pub(super) fn on_action(action: &str, cx: &mut App) {
     match action {
-        "sign-in" => {
-            crate::services::auth_window::open(crate::services::auth_window::Page::SignIn, cx)
-        }
+        "sign-in" => crate::services::auth::sign_in(cx),
         // the Epic sign-in
         "connect" => run(service::start_auth, false, cx),
         "sync" => {
