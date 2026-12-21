@@ -124,4 +124,8 @@ gpui_ce_windows = { git = "https://github.com/hydralauncher/gpui-ce", rev = "403
 # The Linux renderer, for the mask / transform groups and Chromium's grayscale text
 # (HYDRA-PATCHES.md, "gpui_ce_wgpu 0.3.0").
 gpui_ce_wgpu = { git = "https://github.com/hydralauncher/gpui-ce", rev = "40352d9bc1a0600dc7664e6bbde6942d66a0d0ef" }
+# The registry's gpui_ce_apple 0.3.0 initializes the pre-patch render uniforms.
+# This copy only adds `pass_clip`/`corner_radii` and drops the old padding
+# fields, so the macOS build compiles against hydralauncher/gpui-ce.
+gpui_ce_apple = { path = "third_party/gpui_ce_apple" }
 rusty-leveldb = { path = "third_party/rusty-leveldb" }
