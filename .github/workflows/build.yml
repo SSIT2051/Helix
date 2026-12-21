@@ -594,10 +594,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # macos-15-intel has no ffmpeg bottle and spends over an hour
+          # building it from source; add an x86_64 entry when that changes.
           - runner: macos-15
             arch: arm64
-          - runner: macos-15-intel
-            arch: x86_64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     # Keep macOS best-effort while the torrent bridge is a stub; Linux and
