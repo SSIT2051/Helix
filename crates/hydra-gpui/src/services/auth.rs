@@ -11,9 +11,9 @@ use crate::components::toast;
 use crate::shell;
 
 /// The Helix website, which owns sign-in, sign-up and the profile editor.
-pub const HELIX_SITE_URL: &str = "https://helix-launcher.pages.dev/";
+pub const HELIX_SITE_URL: &str = "https://helix-community.pages.dev/";
 /// The sign-in page, told to return to the launcher after success.
-pub const HELIX_SIGN_IN_URL: &str = "https://helix-launcher.pages.dev/login?desktop=1";
+pub const HELIX_SIGN_IN_URL: &str = "https://helix-community.pages.dev/login?desktop=1";
 
 /// The Helix/local chooser. Hydra accounts are no longer offered.
 pub fn sign_in(cx: &mut App) {

@@ -260,7 +260,7 @@ mod tests {
     fn helix_option_opens_the_helix_site() {
         assert_eq!(
             crate::services::auth::HELIX_SIGN_IN_URL,
-            "https://helix-launcher.pages.dev/login?desktop=1"
+            "https://helix-community.pages.dev/login?desktop=1"
         );
     }
 
