@@ -97,7 +97,7 @@ export function Login() {
         </form>
 
         <p className="auth-card__switch">
-          New here? <Link to="/signup">Create a free account</Link>
+          New here? <Link to={desktopMode() ? "/signup?desktop=1" : "/signup"}>Create a free account</Link>
         </p>
       </section>
     </div>

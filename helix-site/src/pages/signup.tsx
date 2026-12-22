@@ -117,7 +117,7 @@ export function Signup() {
         </form>
 
         <p className="auth-card__switch">
-          Already have an account? <Link to="/login">Sign in</Link>
+          Already have an account? <Link to={desktopMode() ? "/login?desktop=1" : "/login"}>Sign in</Link>
         </p>
       </section>
     </div>
