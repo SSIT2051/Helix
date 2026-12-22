@@ -4,7 +4,9 @@
 #   curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | sh
 #
 # Order: GitHub release asset, then the newest successful Build (Helix)
-# artifact (needs `gh auth login`), then a source build.
+# artifact (needs `gh auth login`), then a source build. Set
+# HELIX_FROM_ARTIFACT=1 to skip the release and take the newest successful CI
+# build, or HELIX_FROM_SOURCE=1 to build the current main branch.
 set -eu
 
 REPO="${HELIX_REPO:-SSIT2051/Helix}"
@@ -95,49 +97,53 @@ fetch_release_json() {
 # 1. A GitHub release asset.
 say "checking GitHub releases for $REPO"
 asset=""
-if fetch_release_json; then
-    release_checked=1
-    tag="$(grep -o '"tag_name": *"[^"]*"' "$TMP/release.json" | head -1 | cut -d'"' -f4 || true)"
-    [ -n "$tag" ] && say "latest release: $tag"
-    urls="$(grep -o '"browser_download_url": *"[^"]*"' "$TMP/release.json" | cut -d'"' -f4 || true)"
-    if [ "$os" = linux ]; then
-        asset="$(printf '%s\n' "$urls" | grep -E '\.AppImage$' | head -1 || true)"
-        [ -n "$asset" ] || asset="$(printf '%s\n' "$urls" | grep -E '\.deb$' | head -1 || true)"
-    fi
-    if [ -z "$asset" ]; then
-        say "no Linux package in the latest release"
-    fi
+if [ "${HELIX_FROM_SOURCE:-0}" = 1 ] || [ "${HELIX_FROM_ARTIFACT:-0}" = 1 ]; then
+    say "skipping the latest release because a build channel was requested"
 else
-    say "could not read the GitHub API; trying the latest release download URL"
-fi
-
-# The API-free path: releases/latest/download/<stable-name> redirects to the
-# newest release asset and is not subject to the API rate limit.
-if [ "$os" = linux ]; then
-    for candidate in "$asset" \
-        "$latest_download/Helix-x86_64.AppImage" \
-        "$latest_download/Helix-amd64.deb"; do
-        [ -n "$candidate" ] || continue
-        rm -f "$TMP/package"
-        if curl -fsSL "$candidate" -o "$TMP/package" 2>/dev/null; then
-            asset="$candidate"
-            break
+    if fetch_release_json; then
+        release_checked=1
+        tag="$(grep -o '"tag_name": *"[^"]*"' "$TMP/release.json" | head -1 | cut -d'"' -f4 || true)"
+        [ -n "$tag" ] && say "latest release: $tag"
+        urls="$(grep -o '"browser_download_url": *"[^"]*"' "$TMP/release.json" | cut -d'"' -f4 || true)"
+        if [ "$os" = linux ]; then
+            asset="$(printf '%s\n' "$urls" | grep -E '\.AppImage$' | head -1 || true)"
+            [ -n "$asset" ] || asset="$(printf '%s\n' "$urls" | grep -E '\.deb$' | head -1 || true)"
         fi
-    done
-fi
+        if [ -z "$asset" ]; then
+            say "no Linux package in the latest release"
+        fi
+    else
+        say "could not read the GitHub API; trying the latest release download URL"
+    fi
 
-if [ -f "$TMP/package" ] && [ -n "$asset" ]; then
-    say "downloading $(basename "$asset")"
-    case "$asset" in
-        *.AppImage) install_appimage "$TMP/package" ;;
-        *.deb) install_deb "$TMP/package" ;;
-    esac
-    installed=1
+    # The API-free path: releases/latest/download/<stable-name> redirects to
+    # the newest release asset and is not subject to the API rate limit.
+    if [ "$os" = linux ]; then
+        for candidate in "$asset" \
+            "$latest_download/Helix-x86_64.AppImage" \
+            "$latest_download/Helix-amd64.deb"; do
+            [ -n "$candidate" ] || continue
+            rm -f "$TMP/package"
+            if curl -fsSL "$candidate" -o "$TMP/package" 2>/dev/null; then
+                asset="$candidate"
+                break
+            fi
+        done
+    fi
+
+    if [ -f "$TMP/package" ] && [ -n "$asset" ]; then
+        say "downloading $(basename "$asset")"
+        case "$asset" in
+            *.AppImage) install_appimage "$TMP/package" ;;
+            *.deb) install_deb "$TMP/package" ;;
+        esac
+        installed=1
+    fi
 fi
 
 # 2. The newest successful CI build artifact. Artifacts need an authenticated
 #    gh client, so this is skipped when gh is missing or logged out.
-if [ "$installed" -eq 0 ] &&
+if [ "$installed" -eq 0 ] && [ "${HELIX_FROM_SOURCE:-0}" != 1 ] &&
     { [ ! -x "$BIN_DIR/helix" ] || [ "${HELIX_FROM_ARTIFACT:-0}" = 1 ]; } &&
     command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
     say "looking for the newest successful build artifact"

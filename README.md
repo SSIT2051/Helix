@@ -26,7 +26,13 @@ curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | sh
 
 The installer uses a GitHub release asset, then the newest successful CI build artifact (when `gh auth login` is set), then builds from source. It installs the binary as `helix` in `~/.local/bin`, with a `helix.desktop` entry, so an existing Hydra install keeps its own binary, data folder and `hydralauncher://` handler. The AppImage runs through FUSE when available and extracts itself otherwise.
 
-An existing install is only replaced when a release asset or artifact is available. To build the current `main` branch instead of waiting for a release:
+An existing install is only replaced when a release asset or artifact is available. To install the newest successful CI build from `main` instead of the latest release (needs `gh auth login`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | HELIX_FROM_ARTIFACT=1 sh
+```
+
+To build the current `main` branch instead of waiting for a release:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | HELIX_FROM_SOURCE=1 sh
