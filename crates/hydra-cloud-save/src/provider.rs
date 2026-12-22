@@ -95,6 +95,9 @@ pub enum ProviderConfig {
         #[serde(default)]
         refresh_token: StoredSecret,
     },
+    /// Helix Cloud: the signed-in Helix account's Supabase Storage bucket.
+    #[serde(rename = "helix-cloud")]
+    HelixCloud {},
     #[serde(rename = "dropbox")]
     Dropbox {
         #[serde(default)]
@@ -208,6 +211,7 @@ pub fn store_from_db(db: &Arc<Db>) -> Result<Arc<dyn Store>> {
             native_credentials(OAuthProvider::OneDrive, &client_id, &client_secret.reveal())?,
             refresh_token.reveal(),
         )),
+        ProviderConfig::HelixCloud {} => Arc::new(HelixCloudStore::new(db.clone())),
         ProviderConfig::Dropbox {
             client_id,
             client_secret,
@@ -244,6 +248,7 @@ pub fn configured(db: &Db) -> bool {
         Ok(ProviderConfig::GoogleDrive { refresh_token, .. })
         | Ok(ProviderConfig::OneDrive { refresh_token, .. })
         | Ok(ProviderConfig::Dropbox { refresh_token, .. }) => !refresh_token.reveal().is_empty(),
+        Ok(ProviderConfig::HelixCloud {}) => hydra_helix_account::current(db).is_some(),
         Ok(ProviderConfig::Rclone { .. }) => false,
         Err(_) => false,
     }
@@ -351,6 +356,123 @@ impl Store for LocalStore {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(error) => Err(Error::new(format!("delete {}: {error}", path.display()))),
         }
+    }
+}
+
+/// Helix Cloud: the signed-in account's private Supabase Storage bucket.
+/// Row-level security scopes every object to `<user id>/...`, so the client
+/// cannot read another account's saves even with a valid token.
+struct HelixCloudStore {
+    db: Arc<Db>,
+}
+
+impl HelixCloudStore {
+    fn new(db: Arc<Db>) -> Self {
+        Self { db }
+    }
+
+    fn session(&self) -> Result<(String, String)> {
+        let user = hydra_helix_account::current(&self.db)
+            .ok_or_else(|| Error::new("helix_account_required"))?;
+        let token = hydra_helix_account::access_token(&self.db)
+            .map_err(|error| Error::new(format!("helix_cloud_token: {error}")))?;
+        Ok((user.user_id, token))
+    }
+
+    fn object_url(&self, user_id: &str, key: &str) -> String {
+        format!(
+            "{}/storage/v1/object/helix-cloud-saves/{}/{}",
+            hydra_helix_account::supabase_url(),
+            user_id,
+            encode_key(key)
+        )
+    }
+
+    fn client() -> Result<reqwest::blocking::Client> {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(120))
+            .build()
+            .map_err(|error| Error::new(format!("helix_cloud_client: {error}")))
+    }
+
+    fn request(&self, method: reqwest::Method, key: &str) -> Result<reqwest::blocking::Response> {
+        let (user_id, token) = self.session()?;
+        Self::client()?
+            .request(method, self.object_url(&user_id, key))
+            .header("apikey", hydra_helix_account::supabase_anon_key())
+            .bearer_auth(token)
+            .send()
+            .map_err(|error| Error::new(format!("helix_cloud_network: {error}")))
+    }
+
+    fn status_error(response: reqwest::blocking::Response, key: &str) -> Error {
+        let status = response.status();
+        let body = response.text().unwrap_or_default();
+        Error::new(format!(
+            "helix_cloud_{}: {key}: {}",
+            status.as_u16(),
+            body.chars().take(300).collect::<String>()
+        ))
+    }
+}
+
+impl Store for HelixCloudStore {
+    fn get(&self, key: &str) -> Result<Option<Vec<u8>>> {
+        let response = self.request(reqwest::Method::GET, key)?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            return Err(Self::status_error(response, key));
+        }
+        response
+            .bytes()
+            .map(|bytes| Some(bytes.to_vec()))
+            .map_err(|error| Error::new(format!("helix_cloud_read: {error}")))
+    }
+
+    fn put(&self, key: &str, bytes: &[u8]) -> Result<()> {
+        let (user_id, token) = self.session()?;
+        let response = Self::client()?
+            .post(self.object_url(&user_id, key))
+            .header("apikey", hydra_helix_account::supabase_anon_key())
+            .bearer_auth(token)
+            .header("x-upsert", "true")
+            .header("content-type", "application/octet-stream")
+            .body(bytes.to_vec())
+            .send()
+            .map_err(|error| Error::new(format!("helix_cloud_network: {error}")))?;
+        if !response.status().is_success() {
+            return Err(Self::status_error(response, key));
+        }
+        Ok(())
+    }
+
+    fn put_file(&self, key: &str, source: &Path) -> Result<()> {
+        let bytes = std::fs::read(source)
+            .map_err(|error| Error::new(format!("read {}: {error}", source.display())))?;
+        self.put(key, &bytes)
+    }
+
+    fn get_to(&self, key: &str, dest: &Path) -> Result<()> {
+        let bytes = self
+            .get(key)?
+            .ok_or_else(|| Error::new(format!("helix_cloud_missing: {key}")))?;
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| Error::new(format!("create {}: {error}", parent.display())))?;
+        }
+        std::fs::write(dest, bytes)
+            .map_err(|error| Error::new(format!("write {}: {error}", dest.display())))
+    }
+
+    fn delete(&self, key: &str) -> Result<()> {
+        let response = self.request(reqwest::Method::DELETE, key)?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND || response.status().is_success() {
+            return Ok(());
+        }
+        Err(Self::status_error(response, key))
     }
 }
 
@@ -1548,6 +1670,17 @@ mod tests {
             }
             other => panic!("unexpected config: {other:?}"),
         }
+    }
+
+    #[test]
+    fn helix_cloud_config_is_a_known_provider() {
+        let config: ProviderConfig =
+            serde_json::from_value(json!({ "kind": "helix-cloud" })).unwrap();
+        assert!(matches!(config, ProviderConfig::HelixCloud {}));
+        assert_eq!(
+            serde_json::to_value(&config).unwrap(),
+            json!({ "kind": "helix-cloud" })
+        );
     }
 
     #[test]

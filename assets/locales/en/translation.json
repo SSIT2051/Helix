@@ -2342,7 +2342,22 @@
     "discord_application_id_hint": "From discord.com/developers/applications. Rich Presence must be enabled for the application.",
     "discord_save": "Save Discord settings",
     "discord_saved": "Discord presence settings saved.",
-    "discord_invalid_id": "Use the 17 to 20 digit application id."
+    "discord_invalid_id": "Use the 17 to 20 digit application id.",
+    "source_builder_open": "Build with AI…",
+    "source_builder_use_feed": "Use a feed URL instead",
+    "source_builder_site": "Site or listing page",
+    "source_builder_site_hint": "https://example.com/games",
+    "source_builder_hint": "Helix reads the page itself. If it finds no feed or supported links, the model may propose CSS selectors; Helix validates them and never runs model code. Protected pages are reported, not bypassed.",
+    "source_builder_key_hint": "The key is stored with your OS keychain when available. It is sent only to the provider you choose.",
+    "source_builder_api_key": "API key",
+    "source_builder_model": "Model",
+    "source_builder_endpoint": "API endpoint",
+    "source_builder_key_required": "Enter an API key for the AI builder.",
+    "source_builder_running": "Building the source…",
+    "source_builder_build": "Build source",
+    "cloud_save_helix_cloud": "Helix Cloud",
+    "cloud_save_helix_cloud_ready": "Helix Cloud uses your signed-in Helix account. Saves stay in your private bucket; no extra setup is needed.",
+    "cloud_save_helix_cloud_sign_in": "Sign in with Helix to use Helix Cloud. Saves stay in your private bucket and are available on every device."
   },
   "notifications": {
     "download_complete": "Download complete",
@@ -4215,30 +4230,37 @@
     "yamata_added": "Yamata source added",
     "yamata_add_all": "Add all",
     "yamata_added_many": "{{count}} Yamata sources added",
-    "yamata_add_failed": "{{count}} Yamata sources could not be added"
+    "yamata_add_failed": "{{count}} Yamata sources could not be added",
+    "add_all": "Add all sources",
+    "added_many": "Added {{count}} sources.",
+    "add_failed": "{{count}} sources could not be added."
   },
   "auth_choice": {
     "title": "Sign in or stay local",
-    "description": "Helix works without an account. Choose what you want to use.",
+    "description": "Helix works without an account. Sign in on the Helix website for the community, cloud saves, achievements and a profile you can customize, or stay local.",
     "helix": "Sign in with Helix",
-    "helix_hint": "Community, the global chart, reviews and a profile you can customize.",
+    "helix_hint": "Opens helix-launcher.pages.dev. Sign in or create an account there; the launcher receives the session when you come back.",
     "hydra": "Sign in with Hydra",
     "hydra_hint": "Keep your Hydra achievements, playtime and friends.",
     "hydra_required": "This action uses your Hydra account. You can still sign in with Helix for the community and the Helix chart.",
     "local": "Continue without an account",
     "local_hint": "Use a local profile with your own name, avatar and banner. Everything stays on this device.",
-    "continue": "Not now"
+    "continue": "Not now",
+    "signed_in": "Signed in with Helix.",
+    "sign_in_failed": "The Helix sign-in could not be completed. Try again from the website."
   },
   "cloud_onboarding": {
     "title": "Keep your profile in sync",
     "description": "Your account is ready. Choose where Helix should keep achievements, playtime and profile data. You can skip and connect later.",
-    "recommended": "Recommended: Dropbox. Helix includes its own public OAuth app, so you do not paste a client ID.",
+    "recommended": "Recommended: Helix Cloud if you signed in with Helix, or Dropbox. Helix includes its own public OAuth app, so you do not paste a client ID.",
     "dropbox": "Use Dropbox",
     "dropbox_hint": "Built in. Sign in on Dropbox's own page and keep your data in the app folder.",
     "choose": "Choose another provider",
     "choose_hint": "Local folder, WebDAV, Google Drive or OneDrive.",
     "later": "Not now",
-    "later_hint": "Keep everything on this device. You can connect storage from Settings."
+    "later_hint": "Keep everything on this device. You can connect storage from Settings.",
+    "helix": "Use Helix Cloud",
+    "helix_hint": "Signed-in Helix accounts only. Saves stay in your private bucket and follow you to every device."
   },
   "profile_customization": {
     "title": "Customize profile",

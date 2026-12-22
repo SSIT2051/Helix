@@ -124,19 +124,35 @@ fn get<T: for<'de> Deserialize<'de>>(path: &str) -> Result<T, String> {
     serde_json::from_str(&body).map_err(|error| format!("hydra_library_response: {error}"))
 }
 
+fn bundled_sources() -> Result<Vec<Source>, String> {
+    let page: SourcesPage = serde_json::from_str(include_str!("../data/hydra_library.json"))
+        .map_err(|error| format!("bundled hydra library: {error}"))?;
+    Ok(page.sources)
+}
+
 pub fn fetch_sources() -> Result<Vec<Source>, String> {
     // The API rejects limit > 100; page through it instead.
     const LIMIT: u32 = 100;
     let mut sources = Vec::new();
     let mut page_number = 1;
-    loop {
-        let page: SourcesPage = get(&format!("/sources?page={page_number}&limit={LIMIT}"))?;
-        let count = page.sources.len();
-        sources.extend(page.sources);
-        if count < LIMIT as usize || (page.total_pages > 0 && page_number >= page.total_pages) {
-            break;
+    let remote = loop {
+        match get::<SourcesPage>(&format!("/sources?page={page_number}&limit={LIMIT}")) {
+            Ok(page) => {
+                let count = page.sources.len();
+                sources.extend(page.sources);
+                if count < LIMIT as usize
+                    || (page.total_pages > 0 && page_number >= page.total_pages)
+                {
+                    break Ok(());
+                }
+                page_number += 1;
+            }
+            Err(error) => break Err(error),
         }
-        page_number += 1;
+    };
+    if let Err(error) = remote {
+        log::warn!("Hydra Library API unavailable, using the bundled snapshot: {error}");
+        sources = bundled_sources()?;
     }
     sources.sort_by(|a, b| {
         a.title

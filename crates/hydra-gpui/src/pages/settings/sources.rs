@@ -17,7 +17,7 @@ use super::SettingsPage;
 use crate::app::{self, tr};
 use crate::assets::icon;
 use crate::components::modal::{self, Confirm, ModalAnim, ModalSpec, modal_frame};
-use crate::components::text_field::{FieldTheme, text_field, text_state};
+use crate::components::text_field::{FieldTheme, password_field, text_field, text_state};
 use crate::components::{ButtonTheme, button, toast};
 use crate::nav::NavEvent;
 use crate::theme::{self, hex, white};
@@ -26,9 +26,16 @@ use crate::ui_thread;
 pub struct AddSource {
     pub anim: ModalAnim,
     field: Entity<EditableTextState>,
+    api_key: Entity<EditableTextState>,
+    model: Entity<EditableTextState>,
+    endpoint: Entity<EditableTextState>,
+    provider: SharedString,
+    ai: bool,
+    api_key_visible: bool,
     error: Option<SharedString>,
+    status: Option<SharedString>,
     busy: bool,
-    _sub: gpui::Subscription,
+    _subs: Vec<gpui::Subscription>,
 }
 
 fn pending(source: &Value) -> bool {
@@ -300,20 +307,63 @@ impl SettingsPage {
 
     /// The add modal (`url` prefilled from a hydralauncher:// link).
     pub(super) fn open_add_source(&mut self, url: &str, cx: &mut Context<Self>) {
+        self.open_add_source_mode(url, false, cx);
+    }
+
+    /// The AI builder mode: a site URL plus a provider, model and key.
+    pub(super) fn open_ai_source(&mut self, url: &str, cx: &mut Context<Self>) {
+        self.open_add_source_mode(url, true, cx);
+    }
+
+    fn open_add_source_mode(&mut self, url: &str, ai: bool, cx: &mut Context<Self>) {
         let field = text_state(cx);
+        let api_key = text_state(cx);
+        let model = text_state(cx);
+        let endpoint = text_state(cx);
         field.update(cx, |t, cx| t.emplace(url, cx));
-        let sub = cx.subscribe(&field, |page: &mut SettingsPage, _, _: &TextChanged, cx| {
+        let config = hydra_core::source_builder::load_ai_config(&app::db());
+        let provider = config
+            .as_ref()
+            .map(|config| config.provider.clone())
+            .unwrap_or_else(|| "openai".to_string());
+        if let Some(config) = &config {
+            api_key.update(cx, |t, cx| t.emplace(&config.api_key, cx));
+            model.update(cx, |t, cx| t.emplace(&config.model, cx));
+            endpoint.update(cx, |t, cx| t.emplace(&config.endpoint, cx));
+        } else if let Some(preset) = hydra_core::source_builder::preset("openai") {
+            model.update(cx, |t, cx| t.emplace(preset.model, cx));
+            endpoint.update(cx, |t, cx| t.emplace(preset.endpoint, cx));
+        }
+        let clear = |page: &mut SettingsPage, cx: &mut Context<SettingsPage>| {
             if let Some(a) = page.add_source.as_mut() {
                 a.error = None;
+                a.status = None;
             }
             cx.notify();
-        });
+        };
+        let subs = vec![
+            cx.subscribe(&field, move |page, _, _: &TextChanged, cx| clear(page, cx)),
+            cx.subscribe(&api_key, move |page, _, _: &TextChanged, cx| {
+                clear(page, cx)
+            }),
+            cx.subscribe(&model, move |page, _, _: &TextChanged, cx| clear(page, cx)),
+            cx.subscribe(&endpoint, move |page, _, _: &TextChanged, cx| {
+                clear(page, cx)
+            }),
+        ];
         self.add_source = Some(AddSource {
             anim: ModalAnim::opening(),
             field,
+            api_key,
+            model,
+            endpoint,
+            provider: SharedString::from(provider),
+            ai,
+            api_key_visible: false,
             error: None,
+            status: None,
             busy: false,
-            _sub: sub,
+            _subs: subs,
         });
         cx.notify();
     }
@@ -344,18 +394,61 @@ impl SettingsPage {
             cx.notify();
             return;
         }
+        let ai = a.ai;
+        let config = if ai {
+            let config = hydra_core::source_builder::AiConfig {
+                provider: a.provider.to_string(),
+                endpoint: a.endpoint.read(cx).as_str().trim().to_string(),
+                model: a.model.read(cx).as_str().trim().to_string(),
+                api_key: a.api_key.read(cx).as_str().trim().to_string(),
+            };
+            if config.api_key.is_empty() {
+                a.error = Some(tr("settings.source_builder_key_required"));
+                cx.notify();
+                return;
+            }
+            Some(config)
+        } else {
+            None
+        };
         a.busy = true;
+        a.status = Some(if ai {
+            tr("settings.source_builder_running")
+        } else {
+            tr("settings.adding")
+        });
         let db = app::db();
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "sources-add",
-            move || hydra_core::local_sources::add_source(&db, &url).map(|_| ()),
+            move || {
+                if let Some(config) = config {
+                    if let Err(error) = hydra_core::source_builder::save_ai_config(&db, &config) {
+                        log::warn!("Source builder settings: {error}");
+                    }
+                    hydra_core::source_builder::build(&db, &url, Some(&config))
+                        .map(|outcome| {
+                            format!("{} — {} downloads", outcome.name, outcome.downloads)
+                        })
+                        .map_err(|error| error.to_string())
+                } else {
+                    hydra_core::local_sources::add_source(&db, &url)
+                        .map(|_| String::new())
+                        .map_err(|error| error)
+                }
+            },
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     if let Some(a) = page.add_source.as_mut() {
                         a.busy = false;
+                        a.status = None;
                         match result {
-                            Ok(()) => a.anim.close(),
+                            Ok(message) => {
+                                a.anim.close();
+                                if !message.is_empty() {
+                                    toast::success(SharedString::from(message), cx);
+                                }
+                            }
                             Err(error) => {
                                 log::error!("Failed to add download source: {error}");
                                 a.error = Some(SharedString::from(error))
@@ -382,28 +475,118 @@ impl SettingsPage {
         if a.anim.running(now) {
             window.request_animation_frame();
         }
-        let body = div()
+        let ai = a.ai;
+        let mut body = div()
             .w(px(568.))
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(
-                div()
-                    .text_color(hex(theme::BODY))
-                    .child(tr("settings.download_source_url")),
-            )
+            .child(div().text_color(hex(theme::BODY)).child(if ai {
+                tr("settings.source_builder_site")
+            } else {
+                tr("settings.download_source_url")
+            }))
             .child(text_field(
                 "add-source-url",
                 &a.field,
-                tr("settings.insert_valid_json_url"),
+                if ai {
+                    tr("settings.source_builder_site_hint")
+                } else {
+                    tr("settings.insert_valid_json_url")
+                },
                 FieldTheme::Primary,
             ))
             .child(
                 div()
                     .text_size(px(11.67))
                     .text_color(hex(theme::MUTED))
-                    .child(tr("settings.download_source_url_hint")),
-            )
+                    .child(if ai {
+                        tr("settings.source_builder_hint")
+                    } else {
+                        tr("settings.download_source_url_hint")
+                    }),
+            );
+        if ai {
+            let weak_toggle = cx.entity().downgrade();
+            let presets = hydra_core::source_builder::presets();
+            let mut row = div().flex().flex_wrap().gap(px(6.));
+            for preset in presets {
+                let provider = preset.id.to_string();
+                let endpoint = preset.endpoint.to_string();
+                let model = preset.model.to_string();
+                let selected = a.provider.as_ref() == preset.id;
+                row = row.child(
+                    button(
+                        SharedString::from(format!("source-ai-preset-{}", preset.id)),
+                        if selected {
+                            ButtonTheme::Primary
+                        } else {
+                            ButtonTheme::Outline
+                        },
+                    )
+                    .label(preset.label)
+                    .on_click(cx.listener(
+                        move |page: &mut SettingsPage, _, _, cx| {
+                            if let Some(a) = page.add_source.as_mut() {
+                                a.provider = SharedString::from(provider.clone());
+                                a.endpoint.update(cx, |field, cx| {
+                                    field.emplace(&endpoint, cx);
+                                });
+                                a.model.update(cx, |field, cx| {
+                                    field.emplace(&model, cx);
+                                });
+                                a.error = None;
+                            }
+                            cx.notify();
+                        },
+                    )),
+                );
+            }
+            body = body.child(row);
+            let key_len = a.api_key.read(cx).as_str().chars().count();
+            body = body
+                .child(
+                    div()
+                        .text_size(px(11.67))
+                        .text_color(hex(theme::MUTED))
+                        .child(tr("settings.source_builder_key_hint")),
+                )
+                .child(password_field(
+                    "add-source-api-key",
+                    &a.api_key,
+                    key_len,
+                    a.api_key_visible,
+                    tr("settings.source_builder_api_key"),
+                    FieldTheme::Primary,
+                    move |_, cx| {
+                        let _ = weak_toggle.update(cx, |page, cx| {
+                            if let Some(a) = page.add_source.as_mut() {
+                                a.api_key_visible = !a.api_key_visible;
+                            }
+                            cx.notify();
+                        });
+                    },
+                ))
+                .child(text_field(
+                    "add-source-model",
+                    &a.model,
+                    tr("settings.source_builder_model"),
+                    FieldTheme::Primary,
+                ))
+                .child(text_field(
+                    "add-source-endpoint",
+                    &a.endpoint,
+                    tr("settings.source_builder_endpoint"),
+                    FieldTheme::Primary,
+                ));
+        }
+        body = body
+            .children(a.status.clone().map(|status| {
+                div()
+                    .text_size(px(theme::SMALL_SIZE))
+                    .text_color(hex(theme::MUTED))
+                    .child(status)
+            }))
             .children(a.error.clone().map(|e| {
                 div()
                     .text_size(px(theme::SMALL_SIZE))
@@ -414,29 +597,52 @@ impl SettingsPage {
                 div()
                     .pt(px(16.))
                     .flex()
-                    .justify_end()
+                    .items_center()
+                    .justify_between()
                     .gap(px(8.))
                     .child(
-                        button("add-source-cancel", ButtonTheme::Outline)
-                            .label(tr("settings.cancel"))
+                        button("add-source-mode", ButtonTheme::Outline)
+                            .label(if ai {
+                                tr("settings.source_builder_use_feed")
+                            } else {
+                                tr("settings.source_builder_open")
+                            })
                             .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
-                                page.close_add_source(cx)
+                                if let Some(a) = page.add_source.as_mut() {
+                                    a.ai = !a.ai;
+                                    a.error = None;
+                                }
+                                cx.notify();
                             })),
                     )
                     .child(
-                        button("add-source-submit", ButtonTheme::Primary)
-                            .disabled(a.busy)
-                            .label(if a.busy {
-                                tr("settings.adding")
-                            } else {
-                                tr("settings.add_download_source")
-                            })
-                            .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
-                                page.submit_add_source(cx)
-                            })),
+                        div()
+                            .flex()
+                            .gap(px(8.))
+                            .child(
+                                button("add-source-cancel", ButtonTheme::Outline)
+                                    .label(tr("settings.cancel"))
+                                    .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
+                                        page.close_add_source(cx)
+                                    })),
+                            )
+                            .child(
+                                button("add-source-submit", ButtonTheme::Primary)
+                                    .disabled(a.busy)
+                                    .label(if a.busy {
+                                        tr("settings.source_builder_running")
+                                    } else if ai {
+                                        tr("settings.source_builder_build")
+                                    } else {
+                                        tr("settings.add_download_source")
+                                    })
+                                    .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
+                                        page.submit_add_source(cx)
+                                    })),
+                            ),
                     ),
-            )
-            .into_any_element();
+            );
+        let body = body.into_any_element();
         let weak = cx.entity().downgrade();
         Some(crate::overlay::window_layer(
             window,
@@ -743,6 +949,15 @@ impl SettingsPage {
                             .on_click(|_, _, cx| {
                                 crate::shell::navigate("/hydra-library", cx)
                             }),
+                    )
+                    .child(
+                        button("sources-ai", ButtonTheme::Outline)
+                            .disabled(busy)
+                            .glyph("bp-sparkle", 16.)
+                            .label(tr("settings.source_builder_open"))
+                            .on_click(cx.listener(|page: &mut SettingsPage, _, _, cx| {
+                                page.open_ai_source("", cx)
+                            })),
                     )
                     .child(
                         button("sources-add", ButtonTheme::Outline)

@@ -187,6 +187,39 @@ pub fn handle(uri: &str, cx: &mut App) {
             let query = url.query().map(|q| format!("?{q}")).unwrap_or_default();
             crate::shell::navigate(format!("/settings{query}"), cx);
         }
+        // the website's "Login with Helix" return
+        "helix-auth" => {
+            let access = param("access_token").or_else(|| param("accessToken"));
+            let refresh = param("refresh_token").or_else(|| param("refreshToken"));
+            let expires_at = param("expires_at")
+                .or_else(|| param("expiresAt"))
+                .and_then(|value| value.parse::<i64>().ok());
+            let (Some(access), Some(refresh)) = (access, refresh) else {
+                log::error!("helix-auth deep link is missing its tokens");
+                return;
+            };
+            let db = crate::app::db();
+            std::thread::spawn(move || {
+                let result = hydra_helix_account::adopt_session(&db, &access, &refresh, expires_at);
+                crate::ui_thread::invoke(move |cx| match result {
+                    Ok(session) => {
+                        log::info!("Helix account adopted: {}", session.username);
+                        crate::components::toast::success(
+                            crate::app::tr("auth_choice.signed_in"),
+                            cx,
+                        );
+                        crate::shell::navigate("/community", cx);
+                    }
+                    Err(error) => {
+                        log::error!("Helix account adoption failed: {error}");
+                        crate::components::toast::error(
+                            crate::app::tr("auth_choice.sign_in_failed"),
+                            cx,
+                        );
+                    }
+                });
+            });
+        }
         "profile" => {
             if let Some(user_id) = param("userId") {
                 crate::shell::navigate(format!("/profile/{user_id}"), cx);

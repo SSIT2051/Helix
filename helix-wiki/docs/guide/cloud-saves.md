@@ -2,6 +2,7 @@
 
 Helix has no cloud subscription. Pick where your data goes:
 
+- **Helix Cloud** — sign in with your Helix account and saves go to a private bucket. Row-level security keeps every file under your user ID, so no other account can read it.
 - **Local folder or mounted drive** — a folder on this PC, an external drive or a network share.
 - **WebDAV** — Nextcloud, ownCloud, Synology, a VPS or a NAS. Use an app password.
 - **Google Drive, OneDrive, Dropbox** — connect with the provider's own OAuth page. Helix stores only the refresh token, sealed by the OS keychain.
@@ -20,6 +21,17 @@ helix/
 ```
 
 The launcher reads and writes these files directly. No Helix server sits in the middle.
+
+## Helix Cloud
+
+Choose **Helix Cloud** in Settings → Cloud Save. If you are not signed in, the
+same page opens the Helix website sign-in. The website returns a session to the
+launcher, and the launcher checks the token with Supabase before it stores it.
+
+Helix Cloud uses the `helix-cloud-saves` bucket. The bucket is private, and its
+policy allows each signed-in user to read and write only objects whose first
+folder is their user ID. The launcher never sends the save contents to any
+other Helix service.
 
 ## Google Drive
 
@@ -45,6 +57,7 @@ Scopes: `files.content.read`, `files.content.write`, `files.metadata.read`, `acc
 ## Privacy
 
 - The local folder and WebDAV providers never touch Helix infrastructure.
+- Helix Cloud stores saves in your own Supabase Storage folder; the launcher does not proxy them.
 - Google Drive uses `drive.file`, so Helix only sees files it creates.
 - OneDrive uses `Files.ReadWrite.AppFolder`.
 - Dropbox writes inside the app folder.

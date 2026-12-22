@@ -96,6 +96,21 @@ impl CloudOnboarding {
         crate::shell::navigate(CLOUD_SAVE_ROUTE, cx);
     }
 
+    fn choose_helix_cloud(&mut self, cx: &mut Context<Self>) {
+        if prefs::get()
+            .get(hydra_cloud_save::provider::CONFIG_KEY)
+            .is_none()
+        {
+            let mut patch = Map::new();
+            patch.insert(
+                hydra_cloud_save::provider::CONFIG_KEY.to_string(),
+                serde_json::json!({ "kind": "helix-cloud" }),
+            );
+            prefs::update(patch, cx);
+        }
+        self.choose(cx);
+    }
+
     fn later(&mut self, cx: &mut Context<Self>) {
         remember(cx);
         self.close(cx);
@@ -175,6 +190,13 @@ impl Render for CloudOnboarding {
                     .text_color(hex(theme::MUTED))
                     .child(tr("cloud_onboarding.recommended")),
             )
+            .child(self.option(
+                "cloud-onboarding-helix",
+                tr("cloud_onboarding.helix"),
+                tr("cloud_onboarding.helix_hint"),
+                |onboarding, cx| onboarding.choose_helix_cloud(cx),
+                cx,
+            ))
             .child(self.option(
                 "cloud-onboarding-dropbox",
                 tr("cloud_onboarding.dropbox"),
@@ -256,5 +278,6 @@ mod tests {
                 .as_str()
                 .is_some_and(|text| text.contains("do not paste a client ID"))
         );
+        assert_eq!(translations["cloud_onboarding"]["helix"], "Use Helix Cloud");
     }
 }

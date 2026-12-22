@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 hydra-analytics = { path = "../hydra-analytics" }
 hydra-core = { path = "../hydra-core" }
+hydra-helix-account = { path = "../hydra-helix-account" }
 hydra-db = { path = "../hydra-db" }
 hydra-safe-storage = { path = "../hydra-safe-storage" }
 

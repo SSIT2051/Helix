@@ -50,6 +50,7 @@ pub struct HydraLibraryPage {
     yamata_error: Option<String>,
     yamata_busy: Option<String>,
     busy_add: Option<i64>,
+    adding_all: bool,
     copied: Option<i64>,
     error: Option<String>,
     scroll: ScrollArea,
@@ -90,6 +91,7 @@ impl HydraLibraryPage {
             yamata_error: None,
             yamata_busy: None,
             busy_add: None,
+            adding_all: false,
             copied: None,
             error: None,
             scroll: ScrollArea::new(),
@@ -292,6 +294,54 @@ impl HydraLibraryPage {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(source.url.clone()));
         self.copied = Some(source.id);
         toast::success(tr("hydra_library.copied"), cx);
+        cx.notify();
+    }
+
+    fn add_all_hydra(&mut self, cx: &mut Context<Self>) {
+        if self.adding_all || self.busy_add.is_some() {
+            return;
+        }
+        let urls: Vec<String> = self
+            .filtered(cx)
+            .into_iter()
+            .map(|source| source.url)
+            .filter(|url| !url.trim().is_empty())
+            .collect();
+        if urls.is_empty() {
+            return;
+        }
+        self.adding_all = true;
+        let db = app::db();
+        let weak = cx.entity().downgrade();
+        ui_thread::spawn(
+            "hydra-library-add-all",
+            move || {
+                let mut added = 0usize;
+                let mut failed = 0usize;
+                for url in urls {
+                    match hydra_core::local_sources::add_source(&db, &url) {
+                        Ok(_) => added += 1,
+                        Err(error) => {
+                            failed += 1;
+                            log::warn!("Hydra source {url}: {error}");
+                        }
+                    }
+                }
+                (added, failed)
+            },
+            move |(added, failed), cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    page.adding_all = false;
+                    if added > 0 {
+                        toast::success(tr_count("hydra_library.added_many", added as f64, &[]), cx);
+                    }
+                    if failed > 0 {
+                        toast::error(tr_count("hydra_library.add_failed", failed as f64, &[]), cx);
+                    }
+                    cx.notify();
+                });
+            },
+        );
         cx.notify();
     }
 
@@ -756,6 +806,18 @@ impl HydraLibraryPage {
                                     Provider::Yamata => page.load_yamata(cx),
                                 },
                             )),
+                    )
+                    .child(
+                        button("hydra-library-add-all", ButtonTheme::Primary)
+                            .disabled(self.adding_all || self.busy_add.is_some())
+                            .label(if self.adding_all {
+                                tr("hydra_library.adding")
+                            } else {
+                                tr("hydra_library.add_all")
+                            })
+                            .on_click(
+                                cx.listener(|page: &mut Self, _, _, cx| page.add_all_hydra(cx)),
+                            ),
                     )
                     .child(
                         button("hydra-library-site", ButtonTheme::Outline)

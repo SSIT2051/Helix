@@ -10,13 +10,31 @@ use crate::components::modal::{self, Confirm};
 use crate::components::toast;
 use crate::shell;
 
-/// The two-option chooser. Feature prompts call this too, with the Hydra
-/// hint: only a Hydra account can complete those actions.
+/// The Helix website, which owns sign-in, sign-up and the profile editor.
+pub const HELIX_SITE_URL: &str = "https://helix-launcher.pages.dev/";
+/// The sign-in page, told to return to the launcher after success.
+pub const HELIX_SIGN_IN_URL: &str = "https://helix-launcher.pages.dev/login?desktop=1";
+
+/// The Helix/local chooser. Hydra accounts are no longer offered.
 pub fn sign_in(cx: &mut App) {
-    super::auth_choice::open_for_hydra(cx);
+    super::auth_choice::open(cx);
 }
 
-/// The Hydra webview on its sign-in page, behind the chooser's Hydra button.
+/// Open the Helix site in the user's browser. The site returns a session to
+/// `hydralauncher://helix-auth`, which [`super::deeplink::handle`] adopts.
+pub fn open_helix_site(cx: &mut App) {
+    super::checkout::open_external(HELIX_SITE_URL);
+    let _ = cx;
+}
+
+/// Open the Helix sign-in page directly.
+pub fn open_helix_sign_in(cx: &mut App) {
+    super::checkout::open_external(HELIX_SIGN_IN_URL);
+    let _ = cx;
+}
+
+/// Kept for the development flag and old call sites; Hydra sign-in is no
+/// longer reachable from the chooser.
 pub fn sign_in_hydra(cx: &mut App) {
     super::auth_window::open(super::auth_window::Page::SignIn, cx);
 }

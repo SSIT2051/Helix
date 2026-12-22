@@ -38,6 +38,21 @@ const AuthContext = createContext<AuthValue | null>(null);
 
 const authEmail = (username: string) => `${username.trim().toLowerCase()}@helix.local`;
 
+/// The site was opened from the launcher's "Login with Helix" button.
+export const desktopMode = () =>
+  new URLSearchParams(window.location.search).get("desktop") === "1";
+
+/// `hydralauncher://helix-auth?...`, handled by the launcher's deep-link
+/// handler. The launcher checks the token with Supabase before storing it.
+export const launcherDeepLink = (session: Session) => {
+  const params = new URLSearchParams({
+    access_token: session.access_token,
+    refresh_token: session.refresh_token,
+    expires_at: String(session.expires_at ?? 0),
+  });
+  return `hydralauncher://helix-auth?${params.toString()}`;
+};
+
 const loadProfile = async (session: Session | null) => {
   if (!session) return null;
   const { data } = await supabase

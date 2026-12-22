@@ -2,8 +2,8 @@
 //!
 //! The save engine talks to the provider directly, so no Hydra account or
 //! subscription is involved. Local folders, WebDAV (Nextcloud, Synology,
-//! VPS/NAS) and native Google Drive/OneDrive/Dropbox OAuth are supported.
-//! The Helix account is only for community features, never for save storage.
+//! VPS/NAS), Helix Cloud (the signed-in Helix account's private bucket) and
+//! native Google Drive/OneDrive/Dropbox OAuth are supported.
 
 use std::sync::OnceLock;
 
@@ -48,6 +48,7 @@ fn provider_options() -> &'static [SelectOption] {
     OPTIONS.get_or_init(|| {
         vec![
             SelectOption::new("local", tr("settings.cloud_save_local")),
+            SelectOption::new("helix-cloud", tr("settings.cloud_save_helix_cloud")),
             SelectOption::new("gdrive", tr("settings.cloud_save_gdrive")),
             SelectOption::new("onedrive", tr("settings.cloud_save_onedrive")),
             SelectOption::new("dropbox", tr("settings.cloud_save_dropbox")),
@@ -138,9 +139,6 @@ impl State {
             .and_then(Value::as_str)
             .unwrap_or("local")
             .to_string();
-        if self.kind == "helix-cloud" {
-            self.kind = "local".to_string();
-        }
         if self.kind == "rclone" {
             self.kind = config
                 .get("provider")
@@ -184,6 +182,7 @@ impl State {
             hydra_cloud_save::provider::StoredSecret::new(&entered)
         };
         let config = match self.kind.as_str() {
+            "helix-cloud" => json!({ "kind": "helix-cloud" }),
             "web-dav" => json!({
                 "kind": "web-dav",
                 "url": text_of(&self.url, cx),
@@ -418,6 +417,31 @@ impl State {
         }
 
         match kind.as_str() {
+            "helix-cloud" => {
+                let signed_in = hydra_helix_account::current(&app::db());
+                let weak = cx.entity().downgrade();
+                let mut block = div().flex().flex_col().gap(px(8.)).child(
+                    div()
+                        .text_size(px(11.67))
+                        .text_color(hex(theme::MUTED))
+                        .child(if signed_in.is_some() {
+                            tr("settings.cloud_save_helix_cloud_ready")
+                        } else {
+                            tr("settings.cloud_save_helix_cloud_sign_in")
+                        }),
+                );
+                if signed_in.is_none() {
+                    block = block.child(
+                        button("cloud-save-helix-sign-in", ButtonTheme::Outline)
+                            .label(tr("auth_choice.helix"))
+                            .on_click(move |_, _, cx| {
+                                let _ =
+                                    weak.update(cx, |_page, cx| crate::services::auth::sign_in(cx));
+                            }),
+                    );
+                }
+                rows.push(block.into_any_element());
+            }
             "gdrive" | "onedrive" | "dropbox" => {}
             "web-dav" => {
                 let password_len = text_of(&self.password, cx).chars().count();

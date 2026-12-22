@@ -23,8 +23,8 @@ use dom_query::Document;
 use hydra_db::{Db, keys};
 use serde_json::{Map, Value, json};
 
-const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
-const CRAWL_TIMEOUT: Duration = Duration::from_secs(15);
+const FETCH_TIMEOUT: Duration = Duration::from_secs(120);
+const CRAWL_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_DOWNLOADS: usize = 20_000;
 pub const REFRESH_DAYS: i64 = 1;
 static REFRESHING: AtomicBool = AtomicBool::new(false);
@@ -1637,6 +1637,28 @@ fn store_feed(
     options: CrawlOptions,
 ) -> Result<String, String> {
     store_feed_with(db, &id_for(url), url, feed, crawl, options, true)
+}
+
+/// Store downloads produced by an adapter or the AI source builder.
+///
+/// The downloads are normalized through [`parse`] first, so an adapter cannot
+/// store a record the launcher could not otherwise read.
+pub fn import_downloads(
+    db: &Db,
+    url: &str,
+    name: &str,
+    downloads: Vec<Value>,
+) -> Result<String, String> {
+    let feed = parse(json!({ "name": name, "downloads": downloads }), url)?;
+    store_feed_with(
+        db,
+        &id_for(url),
+        url,
+        feed,
+        false,
+        CrawlOptions::default(),
+        true,
+    )
 }
 
 /// Store a source pasted as JSON instead of fetched from a URL. Imported

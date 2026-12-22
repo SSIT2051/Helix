@@ -202,6 +202,72 @@ fn post_json(path: &str, body: &Value, token: Option<&str>) -> Result<(u16, Stri
     Ok((status, body))
 }
 
+fn get_json(path: &str, token: &str) -> Result<(u16, String)> {
+    let client = client()?;
+    let response = client
+        .get(format!("{}{path}", supabase_url()))
+        .header("apikey", supabase_anon_key())
+        .bearer_auth(token)
+        .send()
+        .map_err(|e| Error(format!("helix_auth_network: {e}")))?;
+    let status = response.status().as_u16();
+    let body = response
+        .text()
+        .map_err(|e| Error(format!("helix_auth_read: {e}")))?;
+    Ok((status, body))
+}
+
+/// Adopt a session created by the website (the "Login with Helix" page).
+///
+/// The token is checked against `/auth/v1/user` before it is stored, so a
+/// deep link cannot plant an arbitrary session. The website only passes the
+/// tokens; the user id and username come from Supabase's answer.
+pub fn adopt_session(
+    db: &Db,
+    access_token: &str,
+    refresh_token: &str,
+    expires_at: Option<i64>,
+) -> Result<Session> {
+    if access_token.trim().is_empty() || refresh_token.trim().is_empty() {
+        return fail("helix_auth_missing_tokens");
+    }
+    let (status, body) = get_json("/auth/v1/user", access_token)?;
+    if status != 200 {
+        return fail(format!(
+            "helix_auth_{status}: {}",
+            auth_error(status, &body)
+        ));
+    }
+    let user: Value =
+        serde_json::from_str(&body).map_err(|e| Error(format!("helix_auth_response: {e}")))?;
+    let user_id = user
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| Error("helix_auth_response: no user id".into()))?;
+    let username = user
+        .get("user_metadata")
+        .and_then(|metadata| metadata.get("username"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| {
+            user.get("email")
+                .and_then(Value::as_str)
+                .and_then(|email| email.split('@').next().map(str::to_string))
+        })
+        .filter(|name| !name.trim().is_empty())
+        .ok_or_else(|| Error("helix_auth_response: no username".into()))?;
+    let session = Session {
+        access_token: access_token.to_string(),
+        refresh_token: refresh_token.to_string(),
+        expires_at: expires_at.unwrap_or_else(|| now() + 3600),
+        user_id: user_id.to_string(),
+        username: username.to_lowercase(),
+    };
+    save(db, &session)?;
+    Ok(session)
+}
+
 fn session_from(body: &str, username: &str) -> Result<Session> {
     let response: AuthResponse =
         serde_json::from_str(body).map_err(|e| Error(format!("helix_auth_response: {e}")))?;

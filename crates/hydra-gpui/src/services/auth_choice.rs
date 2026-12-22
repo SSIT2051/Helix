@@ -1,6 +1,6 @@
-//! The sign-in chooser pop-out: a dialog window over the launcher with a
-//! Helix account for community and the global chart, the existing Hydra
-//! account for achievements and saves, or a local profile with no account.
+//! The sign-in chooser pop-out: a dialog window over the launcher with the
+//! Helix website (account, community and the global chart) or a local profile
+//! with no account. Hydra accounts are no longer offered.
 
 use std::cell::RefCell;
 
@@ -17,45 +17,29 @@ const CONTENT_WIDTH: f32 = 600.;
 const CONTENT_HEIGHT: f32 = 640.;
 const BORDER_WIDTH: f32 = 1.;
 
-/// The community page opens its Helix account form for this query.
-pub const HELIX_ACCOUNT_ROUTE: &str = "/community?account=1";
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Purpose {
-    /// A general sign-in: Helix and Hydra are equally useful.
-    General,
-    /// A Hydra-only action (reviews, screenshots, cloud saves, ...): the
-    /// chooser says so, but still offers both accounts.
-    Hydra,
-}
-
 thread_local! {
     static OPEN: RefCell<Option<(AnyWindowHandle, Entity<AuthChoiceWindow>)>> =
         const { RefCell::new(None) };
 }
 
 pub struct AuthChoiceWindow {
-    purpose: Purpose,
     focus: FocusHandle,
 }
 
 pub fn open(cx: &mut App) {
-    open_with(Purpose::General, cx);
+    open_with(cx);
 }
 
-/// The chooser for an action only a Hydra account can complete.
+/// Old call sites keep working; there is only one chooser now.
 pub fn open_for_hydra(cx: &mut App) {
-    open_with(Purpose::Hydra, cx);
+    open(cx);
 }
 
-fn open_with(purpose: Purpose, cx: &mut App) {
+fn open_with(cx: &mut App) {
     let existing = OPEN.with(|open| open.borrow().clone());
     if let Some((window, entity)) = existing {
         if window.update(cx, |_, window, _| window.activate()).is_ok() {
-            let _ = entity.update(cx, |choice, cx| {
-                choice.purpose = purpose;
-                cx.notify();
-            });
+            let _ = entity.update(cx, |_, cx| cx.notify());
             return;
         }
         OPEN.with(|open| open.borrow_mut().take());
@@ -95,7 +79,6 @@ fn open_with(purpose: Purpose, cx: &mut App) {
         });
         crate::services::analytics::watch(window, "window.auth-choice", cx);
         cx.new(|cx| AuthChoiceWindow {
-            purpose,
             focus: cx.focus_handle(),
         })
     });
@@ -182,7 +165,6 @@ impl Render for AuthChoiceWindow {
         if !self.focus.contains_focused(window, cx) {
             window.focus(&self.focus, cx);
         }
-        let hydra = self.purpose == Purpose::Hydra;
         div()
             .id("auth-choice-window")
             .track_focus(&self.focus)
@@ -229,30 +211,13 @@ impl Render for AuthChoiceWindow {
                             .text_color(hex(theme::MUTED))
                             .child(tr("auth_choice.description")),
                     )
-                    .when(hydra, |d| {
-                        d.child(
-                            div()
-                                .p(px(10.))
-                                .rounded(px(6.))
-                                .bg(theme::white(0.04))
-                                .text_size(px(12.))
-                                .text_color(hex(theme::MUTED))
-                                .child(tr("auth_choice.hydra_required")),
-                        )
-                    })
                     .child(Self::option(
                         "auth-choice-helix",
                         tr("auth_choice.helix"),
                         tr("auth_choice.helix_hint"),
-                        |_, cx| show_main(HELIX_ACCOUNT_ROUTE, cx),
-                    ))
-                    .child(Self::option(
-                        "auth-choice-hydra",
-                        tr("auth_choice.hydra"),
-                        tr("auth_choice.hydra_hint"),
                         |_, cx| {
                             close(cx);
-                            super::auth::sign_in_hydra(cx);
+                            super::auth::open_helix_sign_in(cx);
                         },
                     ))
                     .child(Self::option(
@@ -292,25 +257,20 @@ mod tests {
     }
 
     #[test]
-    fn helix_option_opens_the_account_form() {
-        assert_eq!(HELIX_ACCOUNT_ROUTE, "/community?account=1");
+    fn helix_option_opens_the_helix_site() {
+        assert_eq!(
+            crate::services::auth::HELIX_SIGN_IN_URL,
+            "https://helix-launcher.pages.dev/login?desktop=1"
+        );
     }
 
     #[test]
     fn options_are_named_as_requested() {
         let translations = english();
         assert_eq!(translations["auth_choice"]["helix"], "Sign in with Helix");
-        assert_eq!(translations["auth_choice"]["hydra"], "Sign in with Hydra");
-    }
-
-    #[test]
-    fn hydra_context_keeps_both_choices() {
-        let translations = english();
-        assert!(
-            translations["auth_choice"]["hydra_required"]
-                .as_str()
-                .is_some_and(|text| text.contains("Hydra account"))
+        assert_eq!(
+            translations["auth_choice"]["local"],
+            "Continue without an account"
         );
-        assert_eq!(translations["auth_choice"]["helix"], "Sign in with Helix");
     }
 }

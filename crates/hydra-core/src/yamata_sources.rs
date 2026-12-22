@@ -50,7 +50,13 @@ pub fn parse_index(body: &str) -> Result<Vec<Source>, String> {
 }
 
 pub fn fetch_index() -> Result<Vec<Source>, String> {
-    parse_index(&get(INDEX_URL)?)
+    match get(INDEX_URL).and_then(|body| parse_index(&body)) {
+        Ok(sources) => Ok(sources),
+        Err(error) => {
+            log::warn!("Yamata source index unavailable, using the bundled snapshot: {error}");
+            parse_index(include_str!("../data/yamata_sources.json"))
+        }
+    }
 }
 
 pub fn parse_hydra_mirror(body: &str) -> HashMap<String, String> {

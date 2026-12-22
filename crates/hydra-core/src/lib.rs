@@ -67,6 +67,7 @@ pub mod save_gate;
 pub mod scan;
 pub mod screenshots;
 pub mod social;
+pub mod source_builder;
 pub mod souvenir_sync;
 pub mod souvenir_worker;
 pub mod steam_apps;
