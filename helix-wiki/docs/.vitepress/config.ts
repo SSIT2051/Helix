@@ -10,7 +10,7 @@ export default defineConfig({
   appearance: true,
   sitemap: { hostname: "https://helix-launcher.pages.dev" },
   head: [
-    ["meta", { name: "theme-color", content: "#fcc72b" }],
+    ["meta", { name: "theme-color", content: "#e11d2e" }],
     ["link", { rel: "icon", href: "/icon.png" }],
     ["meta", { property: "og:type", content: "website" }],
     [
@@ -28,6 +28,14 @@ export default defineConfig({
           "Free, open, and yours. Local library, bring-your-own cloud saves, and an optional community.",
       },
     ],
+    [
+      "meta",
+      {
+        property: "og:image",
+        content: "https://helix-launcher.pages.dev/og-default.jpg",
+      },
+    ],
+    ["meta", { name: "twitter:card", content: "summary_large_image" }],
   ],
   themeConfig: {
     logo: "/icon.png",

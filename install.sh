@@ -3,10 +3,9 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | sh
 #
-# Order: GitHub release asset, then the newest successful Build (Helix)
-# artifact (needs `gh auth login`), then a source build. Set
-# HELIX_FROM_ARTIFACT=1 to skip the release and take the newest successful CI
-# build, or HELIX_FROM_SOURCE=1 to build the current main branch.
+# Order: GitHub release asset (no login needed), then the newest successful
+# Build (Helix) artifact when HELIX_FROM_ARTIFACT=1 and `gh auth login` is set.
+# A source build only runs with HELIX_FROM_SOURCE=1; the default never builds.
 set -eu
 
 REPO="${HELIX_REPO:-SSIT2051/Helix}"
@@ -94,6 +93,26 @@ fetch_release_json() {
     return 1
 }
 
+# The release pages are public. The latest release redirect gives the tag and
+# the expanded assets fragment lists the versioned filenames, so this path
+# works without a token and without the API rate limit.
+release_asset_from_pages() {
+    tag_url="$(curl -fsSI "https://github.com/$REPO/releases/latest" 2>/dev/null |
+        awk 'tolower($1) == "location:" { print $2 }' | tr -d '\r' | tail -1 || true)"
+    [ -n "$tag_url" ] || return 1
+    tag="${tag_url##*/}"
+    [ -n "$tag" ] || return 1
+    html="$(curl -fsSL "https://github.com/$REPO/releases/expanded_assets/$tag" 2>/dev/null || true)"
+    [ -n "$html" ] || return 1
+    if [ "$os" = linux ]; then
+        path="$(printf '%s\n' "$html" | grep -oE "/$REPO/releases/download/[^\"]+\.AppImage" | head -1 || true)"
+        [ -n "$path" ] || path="$(printf '%s\n' "$html" | grep -oE "/$REPO/releases/download/[^\"]+\.deb" | head -1 || true)"
+    fi
+    [ -n "${path:-}" ] || return 1
+    asset="https://github.com$path"
+    return 0
+}
+
 # 1. A GitHub release asset.
 say "checking GitHub releases for $REPO"
 asset=""
@@ -129,6 +148,17 @@ else
                 break
             fi
         done
+        # If the API was rate-limited and the release has no stable alias,
+        # read the public release pages and use the versioned filename.
+        if [ ! -f "$TMP/package" ] && release_asset_from_pages; then
+            release_checked=1
+            say "latest release: $tag"
+            if curl -fsSL "$asset" -o "$TMP/package" 2>/dev/null; then
+                :
+            else
+                asset=""
+            fi
+        fi
     fi
 
     if [ -f "$TMP/package" ] && [ -n "$asset" ]; then
@@ -142,9 +172,8 @@ else
 fi
 
 # 2. The newest CI build artifact. Artifacts need an authenticated gh client,
-#    so this is skipped when gh is missing or logged out.
-if [ "$installed" -eq 0 ] && [ "${HELIX_FROM_SOURCE:-0}" != 1 ] &&
-    { [ ! -x "$BIN_DIR/helix" ] || [ "${HELIX_FROM_ARTIFACT:-0}" = 1 ]; } &&
+#    so this only runs when explicitly requested.
+if [ "$installed" -eq 0 ] && [ "${HELIX_FROM_ARTIFACT:-0}" = 1 ] &&
     command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
     say "looking for the newest build artifact"
     name="helix-linux-x86_64"
@@ -169,11 +198,15 @@ if [ "$installed" -eq 0 ] && [ "${HELIX_FROM_SOURCE:-0}" != 1 ] &&
     done
 fi
 
-# 3. Build from source when there is no package, or when explicitly requested.
-if [ "$installed" -eq 0 ] &&
-    { [ ! -x "$BIN_DIR/helix" ] || [ "${HELIX_FROM_SOURCE:-0}" = 1 ]; }; then
+# 3. Build from source only when explicitly requested. The default install
+#    never compiles anything.
+if [ "$installed" -eq 0 ] && [ "${HELIX_FROM_SOURCE:-0}" = 1 ]; then
     install_from_source
     installed=1
+fi
+
+if [ "$installed" -eq 0 ] && [ ! -x "$BIN_DIR/helix" ]; then
+    die "no Linux package found; download one from https://github.com/$REPO/releases or rerun with HELIX_FROM_SOURCE=1"
 fi
 
 # A desktop entry named helix.desktop, not Hydra's. It deliberately does not

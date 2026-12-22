@@ -1,6 +1,6 @@
-//! The Hydra Library (library.hydra.wiki) in the launcher: the community's
-//! download sources A-Z, their collections and reviews, with copy and
-//! one-click install. A local snapshot is refreshed once a day.
+//! Helix Sources in the launcher: the community's download sources A-Z,
+//! their collections and reviews, with copy and one-click install. A local
+//! snapshot is refreshed once a day.
 
 use std::time::Instant;
 
@@ -978,7 +978,11 @@ impl HydraLibraryPage {
                         button("hydra-library-open", ButtonTheme::Outline)
                             .label(tr("hydra_library.open_source"))
                             .on_click({
-                                let url = format!("{}/sources/", library::WEBSITE);
+                                let url = if source.url.trim().is_empty() {
+                                    format!("{}/sources/", library::WEBSITE)
+                                } else {
+                                    source.url.clone()
+                                };
                                 move |_, _, _| crate::services::checkout::open_external(&url)
                             }),
                     ),

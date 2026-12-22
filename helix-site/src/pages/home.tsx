@@ -64,6 +64,10 @@ export function Home() {
               Read the wiki
             </Link>
           </div>
+          <div className="install-command" aria-label="Linux install command">
+            <span>Linux, one command. No GitHub login and no build.</span>
+            <code>curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | sh</code>
+          </div>
         </div>
 
         <aside className="hero__card" aria-label="Helix account status">

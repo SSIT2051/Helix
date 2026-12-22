@@ -49,6 +49,14 @@ Helix is a free, open fork of Hydra Launcher. It keeps the parts that make a lau
 - Cloud storage is bring-your-own: a folder, WebDAV, Google Drive, OneDrive or Dropbox.
 - Your public profile only shows what you choose to publish.
 
+## Install
+
+Linux, one command. No GitHub login and no local build:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | sh
+```
+
 ## Start here
 
 - [Install Helix](/wiki/install)

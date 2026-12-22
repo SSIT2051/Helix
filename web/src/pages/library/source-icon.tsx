@@ -4,8 +4,8 @@ import { SteamIcon } from "@renderer/components/steam-library-badge/steam-librar
 import type { LibrarySource } from "./library-category";
 import "./source-icon.scss";
 
-const HYDRA_ICON_VIEW_BOX = "2.5 0 50 47.5";
-const HYDRA_ICON_BLEED = 2;
+const HYDRA_ICON_VIEW_BOX = "0 0 55 49";
+const HYDRA_ICON_BLEED = 0;
 
 interface SourceIconProps {
   source: LibrarySource;

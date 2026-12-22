@@ -228,7 +228,7 @@
     "classics_hero_layout_warning": "To display the logo and hero, enable the logo + hero layout on the classic game page.",
     "classics_hero_layout_open_settings": "Open settings",
     "custom_assets_not_sync": "Your custom artwork will not be synced with your account.",
-    "hydra_library": "Hydra Library",
+    "hydra_library": "Helix Sources",
     "community": "Community",
     "sources": "Sources"
   },
@@ -4165,12 +4165,12 @@
     "games_played_other": "{{count}} games"
   },
   "hydra_library": {
-    "title": "Hydra Library",
-    "subtitle": "Community-maintained download sources, reviews and collections from library.hydra.wiki.",
+    "title": "Helix Sources",
+    "subtitle": "Community-maintained download sources, reviews and collections, cached on this device.",
     "loading": "Loading the library…",
     "empty": "No sources matched.",
     "refresh": "Refresh",
-    "open_website": "Open website",
+    "open_website": "Open source index",
     "search": "Search sources…",
     "all": "All",
     "trusted": "Trusted",
@@ -4194,7 +4194,7 @@
     "install_failed": "Could not add the source: {{error}}",
     "source_url": "Source URL",
     "collection": "Collection",
-    "open_source": "Open on Hydra Library",
+    "open_source": "Open source URL",
     "details": "Details",
     "status": "Status",
     "options": "Options",

@@ -643,6 +643,22 @@ impl SettingsPage {
                         .flex()
                         .gap(px(8.))
                         .child(super::path_box(text("url")))
+                        .when(!text("url").is_empty(), |d| {
+                            let url = text("url");
+                            d.child(
+                                button(("source-copy", i), ButtonTheme::Outline)
+                                    .glyph("copy-16", 16.)
+                                    .label(tr("hydra_library.copy_url"))
+                                    .on_click(cx.listener(
+                                        move |_page: &mut SettingsPage, _, _, cx| {
+                                            cx.write_to_clipboard(
+                                                gpui::ClipboardItem::new_string(url.clone()),
+                                            );
+                                            toast::success(tr("hydra_library.copied"), cx);
+                                        },
+                                    )),
+                            )
+                        })
                         .when(hydra_core::local_sources::is_local(s), |d| {
                             let export_id = id.clone();
                             d.child(

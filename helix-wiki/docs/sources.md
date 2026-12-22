@@ -19,8 +19,8 @@ Hydra and Yamata feeds in one list. The catalogue is rebuilt every two days and 
     <span class="source-badge">{{ source.origins.join(" + ") }}</span>
     <strong>{{ source.title }}</strong>
     <p v-if="source.description">{{ source.description }}</p>
-    <a :href="source.mirrorUrl || source.url" target="_blank" rel="noreferrer">
-      {{ source.mirrorUrl ? "mirror feed" : "feed" }}
+    <a :href="source.url || source.mirrorUrl" target="_blank" rel="noreferrer">
+      {{ source.url ? "open source feed" : "open mirror feed" }}
     </a>
   </article>
 </div>

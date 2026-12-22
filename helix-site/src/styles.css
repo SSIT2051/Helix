@@ -86,8 +86,8 @@ textarea {
   height: 32px;
   place-items: center;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent), #5b4bd6);
-  box-shadow: 0 8px 24px rgba(139, 124, 255, 0.28);
+  background: linear-gradient(135deg, var(--accent), #b30f1f);
+  box-shadow: 0 8px 24px rgba(225, 29, 46, 0.28);
   font-size: 16px;
   font-weight: 900;
 }
@@ -180,13 +180,13 @@ textarea {
 }
 
 .button--primary {
-  background: linear-gradient(135deg, var(--accent), #6757e8);
+  background: linear-gradient(135deg, var(--accent), #b30f1f);
   color: white;
-  box-shadow: 0 10px 30px rgba(139, 124, 255, 0.24);
+  box-shadow: 0 10px 30px rgba(225, 29, 46, 0.24);
 }
 
 .button--primary:hover {
-  background: linear-gradient(135deg, var(--accent-strong), #7364f2);
+  background: linear-gradient(135deg, var(--accent-strong), #c91426);
 }
 
 .button--ghost {
@@ -285,7 +285,7 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  border: 1px solid rgba(139, 124, 255, 0.3);
+  border: 1px solid rgba(225, 29, 46, 0.3);
   border-radius: 999px;
   padding: 6px 12px;
   background: var(--accent-soft);
@@ -323,6 +323,27 @@ p {
   margin-top: 28px;
 }
 
+.install-command {
+  display: flex;
+  max-width: 620px;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--bg-soft);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.install-command code {
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
 .hero__card {
   position: relative;
   overflow: hidden;
@@ -336,7 +357,7 @@ p {
 .hero__card::before {
   position: absolute;
   inset: -40% 30% 50% -20%;
-  background: radial-gradient(circle, rgba(139, 124, 255, 0.28), transparent 65%);
+  background: radial-gradient(circle, rgba(225, 29, 46, 0.28), transparent 65%);
   content: "";
 }
 
@@ -919,7 +940,7 @@ p {
   }
 }
 
-/* Vitest-inspired theme: light canvas, lime/yellow accents, clean docs feel. */
+/* Light canvas, Helix red accents, clean docs feel. */
 :root {
   color-scheme: light;
   --bg: #ffffff;
@@ -929,10 +950,10 @@ p {
   --line-strong: #d5d8dd;
   --text: #2c2c2c;
   --muted: #5c5f66;
-  --accent: #729b1b;
-  --accent-strong: #9bc52b;
-  --accent-soft: rgba(252, 199, 43, 0.18);
-  --green: #729b1b;
+  --accent: #e11d2e;
+  --accent-strong: #ff3347;
+  --accent-soft: rgba(225, 29, 46, 0.14);
+  --green: #b30f1f;
   --red: #d14b4b;
   --radius: 12px;
 }
@@ -945,8 +966,8 @@ body {
 
 body {
   background-image:
-    radial-gradient(900px 520px at 8% -12%, rgba(252, 199, 43, 0.2), transparent 62%),
-    radial-gradient(720px 440px at 100% 0%, rgba(114, 155, 27, 0.12), transparent 58%);
+    radial-gradient(900px 520px at 8% -12%, rgba(225, 29, 46, 0.14), transparent 62%),
+    radial-gradient(720px 440px at 100% 0%, rgba(255, 51, 71, 0.10), transparent 58%);
 }
 
 .site-header {
@@ -959,9 +980,9 @@ body {
 }
 
 .brand__mark {
-  background: linear-gradient(135deg, #fcc72b, #729b1b);
-  color: #1d2208;
-  box-shadow: 0 8px 22px rgba(114, 155, 27, 0.24);
+  background: linear-gradient(135deg, #ff3347, #b30f1f);
+  color: #ffffff;
+  box-shadow: 0 8px 22px rgba(225, 29, 46, 0.24);
 }
 
 .nav-link {
@@ -975,22 +996,22 @@ body {
 
 .nav-link--active {
   color: var(--text);
-  background: rgba(252, 199, 43, 0.24);
+  background: rgba(225, 29, 46, 0.16);
 }
 
 .account-chip__avatar {
-  background: rgba(252, 199, 43, 0.22);
-  color: #4e7a12;
+  background: rgba(225, 29, 46, 0.16);
+  color: #b30f1f;
 }
 
 .button--primary {
-  background: linear-gradient(135deg, #fcc72b, #9bc52b);
-  color: #1d2208;
-  box-shadow: 0 10px 26px rgba(114, 155, 27, 0.22);
+  background: linear-gradient(135deg, #ff3347, #b30f1f);
+  color: #ffffff;
+  box-shadow: 0 10px 26px rgba(225, 29, 46, 0.22);
 }
 
 .button--primary:hover {
-  background: linear-gradient(135deg, #ffd95a, #a9d63b);
+  background: linear-gradient(135deg, #ff5a6a, #c91426);
 }
 
 .button--ghost {
@@ -1005,13 +1026,13 @@ body {
 }
 
 .hero__eyebrow {
-  border-color: rgba(114, 155, 27, 0.3);
-  background: rgba(252, 199, 43, 0.18);
-  color: #4e7a12;
+  border-color: rgba(225, 29, 46, 0.3);
+  background: rgba(225, 29, 46, 0.14);
+  color: #b30f1f;
 }
 
 .hero h1 span {
-  background: linear-gradient(120deg, #fcc72b 5%, #729b1b 62%, #4e7a12 98%);
+  background: linear-gradient(120deg, #ff6b7a 5%, #e11d2e 62%, #8f1010 98%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -1024,12 +1045,12 @@ body {
 }
 
 .hero__card::before {
-  background: radial-gradient(circle, rgba(252, 199, 43, 0.3), transparent 65%);
+  background: radial-gradient(circle, rgba(225, 29, 46, 0.22), transparent 65%);
 }
 
 .dot {
-  background: #729b1b;
-  box-shadow: 0 0 10px rgba(114, 155, 27, 0.7);
+  background: #e11d2e;
+  box-shadow: 0 0 10px rgba(225, 29, 46, 0.7);
 }
 
 .feature,
@@ -1042,8 +1063,8 @@ body {
 }
 
 .feature__icon {
-  background: rgba(252, 199, 43, 0.2);
-  color: #4e7a12;
+  background: rgba(225, 29, 46, 0.14);
+  color: #b30f1f;
 }
 
 .post-card:hover {
@@ -1057,8 +1078,8 @@ body {
 }
 
 .vote__button--active-up {
-  background: rgba(114, 155, 27, 0.14);
-  color: #4e7a12;
+  background: rgba(225, 29, 46, 0.14);
+  color: #b30f1f;
 }
 
 .vote__button--active-down {
@@ -1067,8 +1088,8 @@ body {
 }
 
 .post-card__tag {
-  background: rgba(252, 199, 43, 0.2);
-  color: #4e7a12;
+  background: rgba(225, 29, 46, 0.14);
+  color: #b30f1f;
 }
 
 .wiki-code {
@@ -1083,7 +1104,7 @@ body {
 
 .wiki-nav__link--active {
   color: var(--text);
-  background: rgba(252, 199, 43, 0.22);
+  background: rgba(225, 29, 46, 0.16);
 }
 
 .auth-card,
@@ -1096,8 +1117,8 @@ body {
 
 .field textarea:focus,
 .field input:focus {
-  border-color: #9bc52b;
-  outline: 2px solid rgba(252, 199, 43, 0.22);
+  border-color: #e11d2e;
+  outline: 2px solid rgba(225, 29, 46, 0.16);
 }
 
 .site-footer {

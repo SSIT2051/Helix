@@ -2,11 +2,20 @@
 
 Helix works without an account. You can install it, add games and play from a local profile. Signing in only adds community features and optional cloud sync.
 
+## Install
+
+Linux, one command. It downloads the latest release. No GitHub login and no local build:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | sh
+```
+
+Windows users can download the latest zip from the releases page.
+
 ## First launch
 
-1. Download the latest release for Windows or Linux.
-2. Open Helix. The first run creates a local library database.
-3. Pick where Helix keeps games, or point it at an existing Hydra library.
+1. Open Helix. The first run creates a local library database.
+2. Pick where Helix keeps games, or point it at an existing Hydra library.
 
 ## Sign in or stay local
 

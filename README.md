@@ -24,9 +24,9 @@ Linux, one command:
 curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | sh
 ```
 
-The installer uses a GitHub release asset, then the newest successful CI build artifact (when `gh auth login` is set), then builds from source. It installs the binary as `helix` in `~/.local/bin`, with a `helix.desktop` entry, so an existing Hydra install keeps its own binary, data folder and `hydralauncher://` handler. The AppImage runs through FUSE when available and extracts itself otherwise.
+The installer downloads the newest GitHub release asset. It needs no GitHub login and does not compile anything. It installs the binary as `helix` in `~/.local/bin`, with a `helix.desktop` entry, so an existing Hydra install keeps its own binary, data folder and `hydralauncher://` handler. The AppImage runs through FUSE when available and extracts itself otherwise.
 
-An existing install is only replaced when a release asset or artifact is available. To install the newest successful CI build from `main` instead of the latest release (needs `gh auth login`):
+An existing install is only replaced when a release asset is available. To install the newest successful CI build from `main` instead of the latest release (optional, needs `gh auth login`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | HELIX_FROM_ARTIFACT=1 sh
@@ -217,7 +217,7 @@ Analytics are off unless the build sets `HYDRA_POSTHOG_TOKEN` and `HYDRA_ANALYTI
 
 ## Documentation site
 
-`helix-wiki/` is a VitePress site with a light canvas, lime/yellow accents, a wiki, a guide and a searchable united source catalogue. The community site in `helix-site/` uses the same palette and links to the docs.
+`helix-wiki/` is a VitePress site with a light canvas, Helix red accents, a wiki, a guide and a searchable united source catalogue. The community site in `helix-site/` uses the same palette and links to the docs.
 
 ```sh
 cd helix-wiki

@@ -1,8 +1,8 @@
 :root {
-  --vp-c-brand-1: #729b1b;
-  --vp-c-brand-2: #89b52a;
-  --vp-c-brand-3: #fcc72b;
-  --vp-c-brand-soft: rgba(114, 155, 27, 0.14);
+  --vp-c-brand-1: #e11d2e;
+  --vp-c-brand-2: #ff3347;
+  --vp-c-brand-3: #b30f1f;
+  --vp-c-brand-soft: rgba(225, 29, 46, 0.14);
 
   --vp-c-bg: #ffffff;
   --vp-c-bg-alt: #f7f7f8;
@@ -25,10 +25,10 @@
 }
 
 .dark {
-  --vp-c-brand-1: #b7d84a;
-  --vp-c-brand-2: #fcc72b;
-  --vp-c-brand-3: #729b1b;
-  --vp-c-brand-soft: rgba(252, 199, 43, 0.14);
+  --vp-c-brand-1: #ff4d5f;
+  --vp-c-brand-2: #ff3347;
+  --vp-c-brand-3: #e11d2e;
+  --vp-c-brand-soft: rgba(255, 51, 71, 0.16);
 
   --vp-c-bg: #121212;
   --vp-c-bg-alt: #181818;
@@ -62,7 +62,7 @@ body {
 }
 
 .VPHero .name {
-  background: linear-gradient(120deg, #fcc72b 5%, #729b1b 60%, #4e7a12 95%);
+  background: linear-gradient(120deg, #ff6b7a 5%, #e11d2e 60%, #8f1010 95%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -77,21 +77,21 @@ body {
 
 .VPButton.brand {
   border: 0;
-  background: linear-gradient(135deg, #fcc72b, #9bc52b);
-  color: #1d2208;
+  background: linear-gradient(135deg, #ff3347, #b30f1f);
+  color: #ffffff;
   font-weight: 800;
-  box-shadow: 0 10px 30px rgba(114, 155, 27, 0.22);
+  box-shadow: 0 10px 30px rgba(225, 29, 46, 0.22);
 }
 
 .VPButton.brand:hover {
-  background: linear-gradient(135deg, #ffd95a, #a9d63b);
+  background: linear-gradient(135deg, #ff5a6a, #c91426);
 }
 
 .VPFeature {
   border: 1px solid var(--vp-c-divider);
   border-radius: 14px;
   background:
-    linear-gradient(180deg, rgba(252, 199, 43, 0.08), transparent 55%),
+    linear-gradient(180deg, rgba(225, 29, 46, 0.08), transparent 55%),
     var(--vp-c-bg);
 }
 
