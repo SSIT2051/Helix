@@ -1,5 +1,8 @@
 # Privacy
 
+The public policy for the launcher, website, account and cloud connections is
+[the Helix privacy policy](/privacy). This page is the short technical version.
+
 ## Local first
 
 Your library, downloads, playtime, achievements and settings stay in the local database. Helix does not upload them unless you connect cloud storage or publish them.

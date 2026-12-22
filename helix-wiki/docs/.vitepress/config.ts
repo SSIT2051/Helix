@@ -8,9 +8,26 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: true,
   appearance: true,
+  sitemap: { hostname: "https://helix-launcher.pages.dev" },
   head: [
     ["meta", { name: "theme-color", content: "#fcc72b" }],
     ["link", { rel: "icon", href: "/icon.png" }],
+    ["meta", { property: "og:type", content: "website" }],
+    [
+      "meta",
+      {
+        property: "og:title",
+        content: "Helix — the local-first game launcher",
+      },
+    ],
+    [
+      "meta",
+      {
+        property: "og:description",
+        content:
+          "Free, open, and yours. Local library, bring-your-own cloud saves, and an optional community.",
+      },
+    ],
   ],
   themeConfig: {
     logo: "/icon.png",
@@ -19,7 +36,14 @@ export default defineConfig({
       { text: "Guide", link: "/guide/getting-started" },
       { text: "Wiki", link: "/wiki/" },
       { text: "Sources", link: "/sources" },
-      { text: "Community", link: "https://helix-site.pages.dev/community" },
+      { text: "Community", link: "https://helix-community.pages.dev/community" },
+      {
+        text: "Legal",
+        items: [
+          { text: "Privacy", link: "/privacy" },
+          { text: "Terms of service", link: "/terms" },
+        ],
+      },
       {
         text: "Download",
         link: "https://github.com/SSIT2051/Helix/releases/latest",

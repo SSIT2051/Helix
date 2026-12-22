@@ -12,9 +12,9 @@ import { Account } from "./pages/account";
 import { Wiki } from "./pages/wiki";
 
 export const WIKI_URL =
-  import.meta.env.VITE_WIKI_URL || "https://helix-wiki.pages.dev";
+  import.meta.env.VITE_WIKI_URL || "https://helix-launcher.pages.dev";
 export const DOCS_URL =
-  import.meta.env.VITE_DOCS_URL || "https://helix-wiki.pages.dev";
+  import.meta.env.VITE_DOCS_URL || "https://helix-launcher.pages.dev";
 export const DOWNLOAD_URL =
   "https://github.com/SSIT2051/Helix/releases/latest";
 

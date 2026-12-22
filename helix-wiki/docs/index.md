@@ -17,7 +17,7 @@ hero:
       link: /sources
     - theme: alt
       text: Community
-      link: https://helix-site.pages.dev/community
+      link: https://helix-community.pages.dev/community
 
 features:
   - icon: 🎮
@@ -37,7 +37,7 @@ features:
     details: The launcher works without an account. Tokens stay in the OS keychain and profile visibility is opt-in.
   - icon: 🧩
     title: Open and forkable
-    details: Rust and GPUI in the launcher, Vue and VitePress on the web, Cloudflare for the community.
+    details: Rust and GPUI in the launcher, VitePress for this site, and Cloudflare for the community.
 ---
 
 ## What Helix is
@@ -54,4 +54,5 @@ Helix is a free, open fork of Hydra Launcher. It keeps the parts that make a lau
 - [Install Helix](/wiki/install)
 - [Connect cloud storage](/guide/cloud-saves)
 - [Browse the united source catalogue](/sources)
-- [Read the privacy model](/wiki/privacy)
+- [Read the privacy policy](/privacy)
+- [Read the terms of service](/terms)

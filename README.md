@@ -42,6 +42,15 @@ curl -fsSL https://raw.githubusercontent.com/SSIT2051/Helix/main/install.sh | HE
 
 Helix data lives in `~/.config/helix-native` and its database is `helix-db`, separate from Hydra's. Windows users can use the zip from the Build workflow, or build with the instructions in [docs/development.md](docs/development.md). macOS dmg builds are produced by the Build workflow for both arm64 and x86_64; they are ad-hoc signed unless `CODESIGN_IDENTITY` and `NOTARY_PROFILE` are set.
 
+## Website
+
+- Main site and documentation: <https://helix-launcher.pages.dev/>
+- Community: <https://helix-community.pages.dev/community>
+- Privacy policy: <https://helix-launcher.pages.dev/privacy>
+- Terms of service: <https://helix-launcher.pages.dev/terms>
+
+The main site is built with [VitePress](https://vitepress.dev/) from `helix-wiki/`.
+
 ## Features
 
 ### Library
