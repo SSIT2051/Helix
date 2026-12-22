@@ -651,9 +651,9 @@ impl SettingsPage {
                                     .label(tr("hydra_library.copy_url"))
                                     .on_click(cx.listener(
                                         move |_page: &mut SettingsPage, _, _, cx| {
-                                            cx.write_to_clipboard(
-                                                gpui::ClipboardItem::new_string(url.clone()),
-                                            );
+                                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                                url.clone(),
+                                            ));
                                             toast::success(tr("hydra_library.copied"), cx);
                                         },
                                     )),
