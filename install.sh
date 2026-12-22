@@ -138,12 +138,14 @@ else
     # The API-free path: releases/latest/download/<stable-name> redirects to
     # the newest release asset and is not subject to the API rate limit.
     if [ "$os" = linux ]; then
+        say "downloading the latest Linux package (this can take a minute)"
         for candidate in "$asset" \
             "$latest_download/Helix-x86_64.AppImage" \
             "$latest_download/Helix-amd64.deb"; do
             [ -n "$candidate" ] || continue
             rm -f "$TMP/package"
-            if curl -fsSL "$candidate" -o "$TMP/package" 2>/dev/null; then
+            if curl -fL --progress-bar --retry 3 --retry-delay 2 \
+                "$candidate" -o "$TMP/package"; then
                 asset="$candidate"
                 break
             fi
@@ -153,7 +155,8 @@ else
         if [ ! -f "$TMP/package" ] && release_asset_from_pages; then
             release_checked=1
             say "latest release: $tag"
-            if curl -fsSL "$asset" -o "$TMP/package" 2>/dev/null; then
+            if curl -fL --progress-bar --retry 3 --retry-delay 2 \
+                "$asset" -o "$TMP/package"; then
                 :
             else
                 asset=""
@@ -162,7 +165,7 @@ else
     fi
 
     if [ -f "$TMP/package" ] && [ -n "$asset" ]; then
-        say "downloading $(basename "$asset")"
+        say "installing $(basename "$asset")"
         case "$asset" in
             *.AppImage) install_appimage "$TMP/package" ;;
             *.deb) install_deb "$TMP/package" ;;
