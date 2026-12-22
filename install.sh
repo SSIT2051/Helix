@@ -141,27 +141,32 @@ else
     fi
 fi
 
-# 2. The newest successful CI build artifact. Artifacts need an authenticated
-#    gh client, so this is skipped when gh is missing or logged out.
+# 2. The newest CI build artifact. Artifacts need an authenticated gh client,
+#    so this is skipped when gh is missing or logged out.
 if [ "$installed" -eq 0 ] && [ "${HELIX_FROM_SOURCE:-0}" != 1 ] &&
     { [ ! -x "$BIN_DIR/helix" ] || [ "${HELIX_FROM_ARTIFACT:-0}" = 1 ]; } &&
     command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    say "looking for the newest successful build artifact"
-    run="$(gh run list --repo "$REPO" --workflow build.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)"
-    if [ -n "$run" ]; then
-        name="helix-linux-x86_64"
+    say "looking for the newest build artifact"
+    name="helix-linux-x86_64"
+    # A cancelled macOS job marks the whole run failed even when the Linux
+    # artifact was built, so scan recent runs instead of only successful ones.
+    runs="$(gh run list --repo "$REPO" --workflow build.yml --limit 20 --json databaseId --jq '.[].databaseId' 2>/dev/null || true)"
+    for run in $runs; do
+        rm -rf "$TMP/artifact"
         if gh run download "$run" --repo "$REPO" --name "$name" --dir "$TMP/artifact" 2>/dev/null; then
             appimage="$(find "$TMP/artifact" -type f -name '*.AppImage' | head -1)"
             deb="$(find "$TMP/artifact" -type f -name '*.deb' | head -1)"
             if [ -n "$appimage" ]; then
                 install_appimage "$appimage"
                 installed=1
+                break
             elif [ -n "$deb" ]; then
                 install_deb "$deb"
                 installed=1
+                break
             fi
         fi
-    fi
+    done
 fi
 
 # 3. Build from source when there is no package, or when explicitly requested.
