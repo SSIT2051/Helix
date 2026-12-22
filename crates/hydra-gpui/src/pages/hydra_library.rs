@@ -807,18 +807,20 @@ impl HydraLibraryPage {
                                 },
                             )),
                     )
-                    .child(
-                        button("hydra-library-add-all", ButtonTheme::Primary)
-                            .disabled(self.adding_all || self.busy_add.is_some())
-                            .label(if self.adding_all {
-                                tr("hydra_library.adding")
-                            } else {
-                                tr("hydra_library.add_all")
-                            })
-                            .on_click(
-                                cx.listener(|page: &mut Self, _, _, cx| page.add_all_hydra(cx)),
-                            ),
-                    )
+                    .when(self.provider == Provider::Hydra, |d| {
+                        d.child(
+                            button("hydra-library-add-all", ButtonTheme::Primary)
+                                .disabled(self.adding_all || self.busy_add.is_some())
+                                .label(if self.adding_all {
+                                    tr("hydra_library.adding")
+                                } else {
+                                    tr("hydra_library.add_all")
+                                })
+                                .on_click(
+                                    cx.listener(|page: &mut Self, _, _, cx| page.add_all_hydra(cx)),
+                                ),
+                        )
+                    })
                     .child(
                         button("hydra-library-site", ButtonTheme::Outline)
                             .label(tr("hydra_library.open_website"))

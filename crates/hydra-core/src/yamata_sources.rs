@@ -4,20 +4,29 @@
 
 use std::{collections::HashMap, sync::OnceLock, time::Duration};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 pub const INDEX_URL: &str = "https://raw.githubusercontent.com/PowerIndex-x/yamata-launcher-links/main/sources/download-sources.json";
 pub const HYDRA_MIRROR_URL: &str = "https://raw.githubusercontent.com/PowerIndex-x/yamata-launcher-links/main/public/data/hydra-links-mirror.json";
 
+fn null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Option::unwrap_or_default)
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Source {
-    #[serde(default)]
+    #[serde(deserialize_with = "null_default")]
     pub title: String,
-    #[serde(default)]
+    #[serde(deserialize_with = "null_default")]
     pub description: String,
-    #[serde(default)]
+    #[serde(deserialize_with = "null_default")]
     pub url: String,
-    #[serde(default)]
+    #[serde(deserialize_with = "null_default")]
     pub tags: Vec<String>,
 }
 

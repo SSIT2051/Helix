@@ -63,6 +63,7 @@ pub fn sign_out(cx: &mut App) {
     hydra_analytics::track(hydra_analytics::Event::SignOut);
     // the cached user details
     app::storage_remove("userDetails");
+    hydra_helix_account::sign_out(&app::db());
     crate::services::steam_sync::reset_startup();
     // social.on_sign_out: the chat window and its state, the friends
     crate::services::realtime::close();

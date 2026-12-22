@@ -5,59 +5,70 @@
 use std::time::Duration;
 
 use hydra_db::{Db, keys};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 pub const API: &str = "https://api.hydralibrary.com";
 pub const WEBSITE: &str = "https://library.hydra.wiki";
 const DAY_SECONDS: i64 = 24 * 60 * 60;
 
+/// A missing or explicit `null` field both take the type's default.
+fn null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Option::unwrap_or_default)
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
+    #[serde(default, deserialize_with = "null_default")]
     pub id: i64,
+    #[serde(default, deserialize_with = "null_default")]
     pub title: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub description: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub url: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub games_count: i64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub status: Vec<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub added_date: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub stats: Stats,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub rating: Rating,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub top_download_option: Vec<DownloadOption>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub installs: i64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub copies: i64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub recent_activity: i64,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Rating {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub avg: f64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub total: i64,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct DownloadOption {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub count: i64,
 }
 
@@ -72,23 +83,23 @@ pub struct Cache {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Review {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub id: i64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub rating: i64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub nickname: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub comment: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub time_ago: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Reviews {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub rating: Rating,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_default")]
     pub comments: Vec<Review>,
 }
 
@@ -268,6 +279,26 @@ mod tests {
         assert_eq!(source.stats.installs, 10);
         assert_eq!(source.rating.total, 20);
         assert_eq!(source.top_download_option[0].name, "direct");
+    }
+
+    #[test]
+    fn parses_explicit_nulls_as_defaults() {
+        let page: SourcesPage = serde_json::from_str(
+            r#"{"sources":[{"id":8,"title":"Tiny-Repacks","description":null,"url":"https://example.com","status":null,"stats":null,"rating":null,"topDownloadOption":null}]}"#,
+        )
+        .unwrap();
+        let source = &page.sources[0];
+        assert_eq!(source.title, "Tiny-Repacks");
+        assert_eq!(source.description, "");
+        assert!(source.status.is_empty());
+        assert_eq!(source.stats.installs, 0);
+    }
+
+    #[test]
+    fn the_bundled_snapshot_parses() {
+        let sources = bundled_sources().unwrap();
+        assert!(sources.len() > 50);
+        assert!(sources.iter().all(|source| !source.url.is_empty()));
     }
 
     #[test]
