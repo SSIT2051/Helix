@@ -127,17 +127,22 @@ fn resolve_source(url: &str) -> String {
     {
         return trimmed.to_string();
     }
-    if let Some(path) = trimmed.strip_prefix("local:") {
-        return format!("local:{}", path.replace('\\', "/"));
-    }
-    let normalized = trimmed.replace('\\', "/");
-    let bytes = normalized.as_bytes();
-    if (bytes.len() > 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/')
-        || normalized.starts_with('/')
+    trimmed
+        .strip_prefix("local:")
+        .map(|path| format!("local:{}", path.replace('\\', "/")))
+        .unwrap_or_default()
+}
+
+fn resolve_remote(url: &str) -> String {
+    let trimmed = url.trim();
+    if trimmed.starts_with("http://")
+        || trimmed.starts_with("https://")
+        || trimmed.starts_with("data:")
     {
-        return format!("local:{normalized}");
+        trimmed.to_string()
+    } else {
+        String::new()
     }
-    normalized
 }
 
 /// user-library-game-stats-cycle: the column is up from 50% to 92.86% of
@@ -178,7 +183,7 @@ impl ProfilePage {
         {
             let mut widths: Vec<u64> = widths.iter().filter_map(Value::as_u64).collect();
             widths.sort_unstable();
-            let original = resolve_source(raw);
+            let original = resolve_remote(raw);
             let variant_url = |width: u64| format!("{base}/w{width}.webp");
             let url = match widths.iter().copied().find(|w| *w >= card_px.max(1) as u64) {
                 Some(width) => Some(variant_url(width)),
@@ -203,7 +208,7 @@ impl ProfilePage {
                 });
             }
         }
-        let url = resolve_source(raw);
+        let url = resolve_remote(raw);
         (!url.is_empty()
             && (!self.covers.failed.contains(&url) || self.covers.has_decoded(&url, classics)))
         .then_some(Plan {

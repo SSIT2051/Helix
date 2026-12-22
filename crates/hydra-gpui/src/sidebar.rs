@@ -227,7 +227,11 @@ impl Sidebar {
 
         let user = data::cached_user(&shared.db);
         let mut avatar = ImageCache::new(loader.clone(), atx);
-        if let Some(url) = user.as_ref().and_then(|u| u.avatar_url.clone()) {
+        if let Some(url) = user
+            .as_ref()
+            .and_then(|u| u.avatar_url.clone())
+            .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+        {
             let px = (35.0 * window.scale_factor()).ceil() as u32;
             avatar.set_wanted(HashSet::from([url.clone()]));
             avatar.request(&url, Recipe::Square { px }, px);
@@ -1001,14 +1005,23 @@ impl Sidebar {
         // the startup user's picture (decoded with the window) only while the
         // session still shows that picture: not after a sign-out or a switch
         // to another account
-        let avatar = session.avatar.clone().or_else(|| {
-            self.user
-                .as_ref()
-                .and_then(|u| u.avatar_url.as_deref())
-                .filter(|url| **url == *session.avatar_url)
-                .and_then(|url| self.avatar.get(url))
-                .map(|a| a.image.clone())
-        });
+        let avatar = session
+            .avatar_picture
+            .clone()
+            .or_else(|| {
+                session
+                    .avatar
+                    .clone()
+                    .map(crate::anim_image::Picture::Still)
+            })
+            .or_else(|| {
+                self.user
+                    .as_ref()
+                    .and_then(|u| u.avatar_url.as_deref())
+                    .filter(|url| **url == *session.avatar_url)
+                    .and_then(|url| self.avatar.get(url))
+                    .map(|a| crate::anim_image::Picture::Still(a.image.clone()))
+            });
         let unread_chat = session.unread_chat;
         let running = session
             .running_game
@@ -1104,8 +1117,16 @@ impl Sidebar {
                         }),
                     )
                     .on_click(cx.listener(move |this: &mut Sidebar, _, _, cx| {
-                        if !crate::app::session(cx).read(cx).signed_in {
-                            crate::services::auth_choice::open(cx);
+                        let (signed_in, local) = {
+                            let session = crate::app::session(cx).read(cx);
+                            (session.signed_in, session.has_local_profile)
+                        };
+                        if !signed_in {
+                            if local {
+                                cx.emit(NavEvent::Navigate("/settings?tab=profile".into()));
+                            } else {
+                                crate::services::auth_choice::open(cx);
+                            }
                             return;
                         }
                         this.toggle_menu(!this.menu_open, cx);

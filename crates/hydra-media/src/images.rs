@@ -6,6 +6,7 @@
 
 use image::{DynamicImage, ImageReader, imageops::FilterType};
 use std::{
+    io::Read,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc},
     thread,
@@ -131,6 +132,27 @@ impl From<String> for Source {
     }
 }
 
+/// Parse an image location for a trusted caller. Only an explicit `http(s)`
+/// URL or a non-empty `local:` path is accepted; a bare filesystem path is
+/// rejected. Untrusted fields must use [`remote_source`].
+pub fn source(value: &str) -> Option<Source> {
+    remote_source(value).or_else(|| {
+        value
+            .trim()
+            .strip_prefix("local:")
+            .filter(|path| !path.is_empty())
+            .map(|path| Source::Path(PathBuf::from(path)))
+    })
+}
+
+/// An image location from a field another user controls: only an `http(s)`
+/// URL, never a local path.
+pub fn remote_source(value: &str) -> Option<Source> {
+    let value = value.trim();
+    (value.starts_with("http://") || value.starts_with("https://"))
+        .then(|| Source::Url(value.to_string()))
+}
+
 pub fn decode(path: &Path, op: Op) -> Option<Pixels> {
     Some(transform(open_path(path)?, op))
 }
@@ -138,6 +160,14 @@ pub fn decode(path: &Path, op: Op) -> Option<Pixels> {
 /// Decode a file or downloaded bytes without transforming it (callers derive
 /// several sizes/effects from one decode).
 pub fn open_bytes(bytes: &[u8]) -> Option<DynamicImage> {
+    let reader = ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    if let Ok((width, height)) = reader.into_dimensions()
+        && !dimensions_ok(width, height)
+    {
+        return None;
+    }
     if let Some(image) = open_avif(bytes) {
         return Some(image);
     }
@@ -163,6 +193,10 @@ fn open_avif(bytes: &[u8]) -> Option<DynamicImage> {
     if !crate::avif::is_avif_still(bytes) {
         return None;
     }
+    let (width, height) = crate::avif::dimensions(bytes)?;
+    if !dimensions_ok(width, height) {
+        return None;
+    }
     let decoded = crate::avif::decode(bytes)?;
     let image = DynamicImage::ImageRgba8(decoded.image);
     Some(match decoded.icc {
@@ -181,6 +215,18 @@ const CACHE_FRESH: std::time::Duration = std::time::Duration::from_secs(7 * 24 *
 /// The cache is trimmed (oldest first) past this size.
 const CACHE_MAX_BYTES: u64 = 512 * 1024 * 1024;
 const ICO_MAX_SIDE: usize = 1024;
+/// A picture from a profile, chat, or the web store is not trusted: cap the
+/// bytes downloaded and the pixels decoded, so one animation cannot exhaust
+/// memory before it is scaled down.
+pub const MAX_IMAGE_BYTES: usize = 32 * 1024 * 1024;
+pub const MAX_IMAGE_PIXELS: u64 = 24_000_000;
+
+/// Whether a picture's dimensions are small enough to decode.
+pub fn dimensions_ok(width: u32, height: u32) -> bool {
+    width > 0
+        && height > 0
+        && u64::from(width).saturating_mul(u64::from(height)) <= MAX_IMAGE_PIXELS
+}
 
 /// Keep downloaded images on disk, so covers and icons last between runs.
 /// Trims old entries in the background.
@@ -323,29 +369,49 @@ fn download(http: &reqwest::blocking::Client, url: &str) -> Option<Vec<u8>> {
             .get(url)
             .header(reqwest::header::ACCEPT, CHROMIUM_IMAGE_ACCEPT)
             .send()
-            .and_then(|r| r.error_for_status())
-            .and_then(|r| r.bytes());
-        let error = match result {
-            Ok(bytes) => return Some(bytes.to_vec()),
-            Err(error) => error,
-        };
-        let transient = match error.status() {
-            Some(status) => status.is_server_error() || matches!(status.as_u16(), 408 | 425 | 429),
-            None => {
-                error.is_timeout() || error.is_connect() || error.is_request() || error.is_body()
+            .and_then(|r| r.error_for_status());
+        let response = match result {
+            Ok(response) => response,
+            Err(error) => {
+                let transient = match error.status() {
+                    Some(status) => {
+                        status.is_server_error() || matches!(status.as_u16(), 408 | 425 | 429)
+                    }
+                    None => {
+                        error.is_timeout()
+                            || error.is_connect()
+                            || error.is_request()
+                            || error.is_body()
+                    }
+                };
+                match RETRY_DELAYS.get(attempt).filter(|_| transient) {
+                    Some(delay) => {
+                        log::debug!("image: retrying {url} after {error}");
+                        thread::sleep(*delay);
+                        attempt += 1;
+                        continue;
+                    }
+                    None => {
+                        log::warn!("image: {url} failed: {error}");
+                        return None;
+                    }
+                }
             }
         };
-        match RETRY_DELAYS.get(attempt).filter(|_| transient) {
-            Some(delay) => {
-                log::debug!("image: retrying {url} after {error}");
-                thread::sleep(*delay);
-                attempt += 1;
-            }
-            None => {
-                log::warn!("image: {url} failed: {error}");
-                return None;
-            }
+        let mut bytes = Vec::new();
+        if response
+            .take(MAX_IMAGE_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .is_err()
+        {
+            log::warn!("image: {url} failed while reading the body");
+            return None;
         }
+        if bytes.len() > MAX_IMAGE_BYTES {
+            log::warn!("image: {url} is larger than {MAX_IMAGE_BYTES} bytes");
+            return None;
+        }
+        return Some(bytes);
     }
 }
 
@@ -379,6 +445,10 @@ fn decode_srgb<R: std::io::BufRead + std::io::Seek>(
 ) -> Option<DynamicImage> {
     use image::ImageDecoder;
     let mut decoder = reader.into_decoder().ok()?;
+    let (width, height) = decoder.dimensions();
+    if !dimensions_ok(width, height) {
+        return None;
+    }
     let icc = decoder.icc_profile().ok().flatten();
     let image = DynamicImage::from_decoder(decoder).ok()?;
     Some(match icc {
@@ -772,5 +842,81 @@ impl Loader {
                 None => log::warn!(target: "renderer", "image: failed to load {source:?}"),
             }
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn caps_untrusted_picture_dimensions() {
+        assert!(dimensions_ok(3840, 2160));
+        assert!(dimensions_ok(1600, 400));
+        assert!(!dimensions_ok(0, 100));
+        assert!(!dimensions_ok(50_000, 50_000));
+    }
+
+    #[test]
+    fn accepts_only_http_or_explicit_local_sources() {
+        assert!(matches!(
+            source("https://example.com/a.png"),
+            Some(Source::Url(_))
+        ));
+        assert!(matches!(
+            source("http://example.com/a.png"),
+            Some(Source::Url(_))
+        ));
+        assert!(matches!(source("local:/tmp/a.png"), Some(Source::Path(_))));
+        assert!(source("/tmp/a.png").is_none());
+        assert!(source("file:///tmp/a.png").is_none());
+        assert!(source("httpfoo").is_none());
+        assert!(source("local:").is_none());
+        assert!(remote_source("local:/tmp/a.png").is_none());
+        assert!(remote_source("/tmp/a.png").is_none());
+        assert!(matches!(
+            remote_source("https://example.com/a.png"),
+            Some(Source::Url(_))
+        ));
+    }
+
+    #[test]
+    fn oversized_png_inside_ico_is_rejected_before_decode() {
+        use image::ImageEncoder;
+
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(&[255, 0, 0, 255], 1, 1, image::ExtendedColorType::Rgba8)
+            .unwrap();
+        assert!(open_bytes(&png).is_some());
+
+        // Patch the IHDR to 50k x 50k and keep its CRC valid.
+        png[16..20].copy_from_slice(&50_000u32.to_be_bytes());
+        png[20..24].copy_from_slice(&50_000u32.to_be_bytes());
+        let crc = crc32(&png[12..29]);
+        png[29..33].copy_from_slice(&crc.to_be_bytes());
+
+        let mut ico = vec![0, 0, 1, 0, 1, 0];
+        ico.extend_from_slice(&[0, 0, 0, 0, 1, 0, 32, 0]);
+        ico.extend_from_slice(&(png.len() as u32).to_le_bytes());
+        ico.extend_from_slice(&22u32.to_le_bytes());
+        ico.extend_from_slice(&png);
+
+        assert!(open_bytes(&ico).is_none());
+    }
+
+    fn crc32(data: &[u8]) -> u32 {
+        let mut crc = 0xffff_ffffu32;
+        for &byte in data {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 {
+                    (crc >> 1) ^ 0xedb8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
     }
 }

@@ -250,7 +250,7 @@ impl CropState {
             let generation = self.preview_generation;
             let weak = cx.entity().downgrade();
             crate::images::load_processed_animated(
-                self.request.path.to_string_lossy().to_string(),
+                crate::images::local_url(&self.request.path),
                 move |frame| {
                     let fitted = crate::anim_image::fit_inside(
                         frame.into_rgba8(),

@@ -512,11 +512,7 @@ fn compose(cover: Option<&RgbaImage>, accent: Option<[f32; 3]>) -> RgbaImage {
 
 /// Fetch a cover (http, `local:` or a path).
 fn load_cover(http: &reqwest::blocking::Client, url: &str) -> Option<RgbaImage> {
-    let source: hydra_media::images::Source = if url.starts_with("http") {
-        url.to_string().into()
-    } else {
-        std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(url)).into()
-    };
+    let source = hydra_media::images::source(url)?;
     let image = hydra_media::images::fetch(http, &source)
         .and_then(|bytes| hydra_media::images::open_bytes(&bytes))?;
     Some(image.to_rgba8())

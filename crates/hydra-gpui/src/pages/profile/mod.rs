@@ -50,7 +50,15 @@ pub(super) fn text(value: &Value, key: &str) -> String {
         .to_string()
 }
 
-pub(super) fn opt_text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+/// A picture chosen by another user: only an http(s) URL is fetched. A
+/// profile field can never make the launcher open a local path.
+fn remote_url(value: Option<&str>) -> Option<String> {
+    value
+        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+        .map(str::to_string)
+}
+
+fn opt_text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value
         .get(key)
         .and_then(Value::as_str)
@@ -141,6 +149,8 @@ pub struct ProfilePage {
     hero_colors: ([u8; 4], [u8; 4]),
     banner: Option<crate::anim_image::Picture>,
     local_banner: Option<String>,
+    custom_avatar: Option<crate::anim_image::Picture>,
+    custom_banner: Option<crate::anim_image::Picture>,
     customization: ProfileCustomization,
     customization_revision: u64,
     images: HashMap<String, Option<Arc<RenderImage>>>,
@@ -209,7 +219,7 @@ impl ProfilePage {
         if let Some(games) = crate::services::games::entity(cx) {
             cx.observe(&games, |_, _, cx| cx.notify()).detach();
         }
-        ProfilePage {
+        let mut page = ProfilePage {
             parked: false,
             requested_at: None,
             user_id: String::new(),
@@ -252,6 +262,8 @@ impl ProfilePage {
             hero_colors: (profile::DEFAULT_BACKGROUND, profile::DEFAULT_BACKGROUND),
             banner: None,
             local_banner: None,
+            custom_avatar: None,
+            custom_banner: None,
             customization: crate::services::profile_customization::load(),
             customization_revision: crate::services::profile_customization::revision(),
             images: HashMap::new(),
@@ -278,7 +290,9 @@ impl ProfilePage {
             sort_anchor: Default::default(),
             scroll: ScrollArea::new(),
             started: Instant::now(),
-        }
+        };
+        page.load_custom_media(cx);
+        page
     }
 
     fn signed_in_user_id() -> Option<String> {
@@ -557,6 +571,56 @@ impl ProfilePage {
 
     // ---- loading --------------------------------------------------------
 
+    /// The avatar and banner chosen in Profile customization, decoded once
+    /// and animated when they are GIFs, WebP or APNG.
+    fn load_custom_media(&mut self, cx: &mut Context<Self>) {
+        let revision = self.customization_revision;
+        let avatar = self
+            .customization
+            .avatar
+            .as_ref()
+            .and_then(crate::services::profile_customization::asset_path);
+        let banner = self
+            .customization
+            .banner
+            .as_ref()
+            .and_then(crate::services::profile_customization::asset_path);
+        self.custom_avatar = None;
+        self.custom_banner = None;
+        if let Some(path) = avatar {
+            let size = (96.0 * app::scale()).ceil() as u32;
+            let weak = cx.entity().downgrade();
+            crate::images::load_processed_animated(
+                crate::images::local_url(&path),
+                move |img| crate::anim_image::fill(img.into_rgba8(), size, size),
+                move |picture, cx| {
+                    let _ = weak.update(cx, |page, cx| {
+                        if page.customization_revision == revision {
+                            page.custom_avatar = Some(picture);
+                            cx.notify();
+                        }
+                    });
+                },
+            );
+        }
+        if let Some(path) = banner {
+            let width = (1600.0 * app::scale()).ceil() as u32;
+            let weak = cx.entity().downgrade();
+            crate::images::load_processed_animated(
+                crate::images::local_url(&path),
+                move |img| crate::anim_image::fit_width(img.into_rgba8(), width),
+                move |picture, cx| {
+                    let _ = weak.update(cx, |page, cx| {
+                        if page.customization_revision == revision {
+                            page.custom_banner = Some(picture);
+                            cx.notify();
+                        }
+                    });
+                },
+            );
+        }
+    }
+
     /// Loads the profile. `first` is a newly opened profile, whose reviews
     /// load too; a reload after a friend action or an edit only refreshes the
     /// profile, as the reviews follow the profile's id.
@@ -628,12 +692,12 @@ impl ProfilePage {
             .and_then(|u| u.get("id").and_then(Value::as_str).map(str::to_string))
             .is_some_and(|id| id == text(&profile, "id"));
         crate::souvenir_sync::refresh(me);
-        let avatar_url = opt_text(&profile, "profileImageUrl").map(str::to_string);
-        let banner_url = opt_text(&profile, "backgroundImageUrl").map(str::to_string);
+        let avatar_url = remote_url(opt_text(&profile, "profileImageUrl"));
+        let banner_url = remote_url(opt_text(&profile, "backgroundImageUrl"));
         let previous_avatar = self
             .profile
             .as_ref()
-            .and_then(|p| opt_text(p, "profileImageUrl").map(str::to_string));
+            .and_then(|p| remote_url(opt_text(p, "profileImageUrl")));
         let has_subscription = flag(&profile, "hasActiveSubscription");
         // the prefetch used the stored sort, which
         // may need Hydra Cloud the profile doesn't have.
@@ -864,7 +928,7 @@ impl ProfilePage {
 
     /// The banner from a picked file, shown while it uploads.
     pub(super) fn show_local_banner(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
-        self.load_banner(Some(path.to_string_lossy().to_string()), cx);
+        self.load_banner(Some(crate::images::local_url(path)), cx);
     }
 
     fn load_banner(&mut self, url: Option<String>, cx: &mut Context<Self>) {
@@ -896,7 +960,7 @@ impl ProfilePage {
         size: f32,
         cx: &mut Context<Self>,
     ) -> Option<Arc<RenderImage>> {
-        if url.is_empty() {
+        if !url.starts_with("https://") && !url.starts_with("http://") {
             return None;
         }
         let key = format!("{size}|{url}");
@@ -1339,4 +1403,25 @@ impl Render for ProfilePage {
 pub(super) fn relation_of(page: &ProfilePage) -> Option<Relation> {
     let me = page.is_me();
     page.profile.as_ref().map(|p| profile::relation(p, me))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::remote_url;
+
+    #[test]
+    fn only_http_pictures_from_other_users() {
+        assert_eq!(
+            remote_url(Some("https://cdn.example/avatar.gif")),
+            Some("https://cdn.example/avatar.gif".to_string())
+        );
+        assert_eq!(
+            remote_url(Some("http://cdn.example/avatar.png")),
+            Some("http://cdn.example/avatar.png".to_string())
+        );
+        assert_eq!(remote_url(Some("/etc/passwd")), None);
+        assert_eq!(remote_url(Some("file:///etc/passwd")), None);
+        assert_eq!(remote_url(Some("javascript:alert(1)")), None);
+        assert_eq!(remote_url(None), None);
+    }
 }

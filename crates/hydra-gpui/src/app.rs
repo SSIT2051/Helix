@@ -357,6 +357,9 @@ pub struct Session {
     pub user_id: SharedString,
     pub display_name: SharedString,
     pub avatar: Option<Arc<RenderImage>>,
+    /// The avatar as a picture, so a GIF/WebP/APNG profile picture animates
+    /// in the sidebar as well as on the profile page.
+    pub avatar_picture: Option<crate::anim_image::Picture>,
     /// The `profileImageUrl` that `avatar` is (empty when the user has none).
     pub avatar_url: SharedString,
     pub has_subscription: bool,
@@ -497,6 +500,11 @@ fn apply_user(user: &Value, cx: &mut App) {
         .and_then(hydra_core::library::parse_iso_millis);
     let subscription_active = subscription_expires_at.is_some_and(|expires| expires > now_ms());
     let avatar_url = text("profileImageUrl");
+    let avatar_url = if avatar_url.starts_with("https://") || avatar_url.starts_with("http://") {
+        avatar_url
+    } else {
+        "".into()
+    };
     // a cached user without a session is signed out (reload_user says so next)
     let id = text("id");
     if !name.is_empty() && !id.is_empty() && api().is_logged_in() {
@@ -515,6 +523,7 @@ fn apply_user(user: &Value, cx: &mut App) {
         // rather than show it until (or instead of) the new one
         if s.avatar_url != avatar_url {
             s.avatar = None;
+            s.avatar_picture = None;
             s.avatar_url = avatar_url.clone();
         }
         cx.notify();
@@ -522,17 +531,23 @@ fn apply_user(user: &Value, cx: &mut App) {
     if !avatar_url.is_empty() {
         let weak = entity.downgrade();
         let url = avatar_url.clone();
-        crate::images::load_square(avatar_url.to_string(), 35, cx, move |image, cx| {
-            if let Some(entity) = weak.upgrade() {
-                entity.update(cx, |s, cx| {
-                    // a late load for a picture the session has moved past
-                    if s.avatar_url == url {
-                        s.avatar = Some(image);
-                        cx.notify();
-                    }
-                });
-            }
-        });
+        let device = (35.0 * scale()).ceil() as u32;
+        crate::images::load_processed_animated(
+            avatar_url.to_string(),
+            move |img| crate::anim_image::fill(img.into_rgba8(), device, device),
+            move |picture, cx| {
+                if let Some(entity) = weak.upgrade() {
+                    entity.update(cx, |s, cx| {
+                        // a late load for a picture the session has moved past
+                        if s.avatar_url == url {
+                            s.avatar = Some(picture.still());
+                            s.avatar_picture = Some(picture);
+                            cx.notify();
+                        }
+                    });
+                }
+            },
+        );
     }
 }
 

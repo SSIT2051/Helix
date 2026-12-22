@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui::{RenderImage, Window};
-use hydra_media::images::{self as media, Source};
+use hydra_media::images as media;
 use image::{DynamicImage, RgbaImage};
 
 /// Pictures kept although no frame used them lately.
@@ -205,8 +205,8 @@ pub fn art(
     Art::Loading
 }
 
-/// The picture at `url` (an `http` address, a `local:` path or a file path)
-/// run through `process`.
+/// The picture at `url` (an `http(s)` address or a `local:` path) run
+/// through `process`. A bare file path is rejected.
 pub fn picture(
     key: &str,
     url: &str,
@@ -214,10 +214,9 @@ pub fn picture(
 ) -> Art {
     let url = url.to_string();
     art(key, move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
+        let Some(source) = media::source(&url) else {
+            log::warn!(target: "renderer", "big picture: refusing non-http/local source {url}");
+            return None;
         };
         let image = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes));
         if image.is_none() {
@@ -281,12 +280,8 @@ pub fn animated(
     let (key, url) = (key.to_string(), url.to_string());
     IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     crate::app::loader().run(move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
-        };
-        let anim = media::fetch(http, &source)
+        let anim = media::source(&url)
+            .and_then(|source| media::fetch(http, &source))
             .and_then(|bytes| crate::anim_image::AnimatedImage::open(&bytes, fit));
         crate::ui_thread::invoke(move |cx| {
             IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);

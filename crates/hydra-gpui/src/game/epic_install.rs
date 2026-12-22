@@ -701,11 +701,7 @@ impl GamePage {
         let object_id = self.download.epic.as_ref().map(|e| e.object_id.clone());
         app::loader().run(move |http| {
             let image = sources.iter().find_map(|url| {
-                let source: hydra_media::images::Source = if url.starts_with("http") {
-                    url.clone().into()
-                } else {
-                    std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(url)).into()
-                };
+                let source = hydra_media::images::source(url)?;
                 let img = hydra_media::images::fetch(http, &source)
                     .and_then(|bytes| hydra_media::images::open_bytes(&bytes))?;
                 // 56px wide, 2x for HiDPI

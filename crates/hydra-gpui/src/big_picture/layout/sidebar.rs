@@ -1108,17 +1108,23 @@ impl BigPicture {
                         .as_ref()
                         .and_then(|d| d.get("profileImageUrl"))
                         .and_then(|v| v.as_str())
+                        .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
                         .map(str::to_string)
                 });
             let avatar_px = (48. * window.scale_factor()).ceil() as u32;
-            let avatar = avatar_url.as_ref().and_then(|url| {
-                self.sidebar.avatar.set_wanted(HashSet::from([url.clone()]));
-                self.sidebar.avatar.request(
-                    url,
-                    Recipe::ChromiumSquare { px: avatar_px },
-                    avatar_px,
-                );
-                self.sidebar.avatar.get(url).map(|art| art.image.clone())
+            let avatar = session.avatar_picture.clone().or_else(|| {
+                avatar_url.as_ref().and_then(|url| {
+                    self.sidebar.avatar.set_wanted(HashSet::from([url.clone()]));
+                    self.sidebar.avatar.request(
+                        url,
+                        Recipe::ChromiumSquare { px: avatar_px },
+                        avatar_px,
+                    );
+                    self.sidebar
+                        .avatar
+                        .get(url)
+                        .map(|art| crate::anim_image::Picture::Still(art.image.clone()))
+                })
             });
             let profile_click = {
                 let this = this.clone();
@@ -1171,8 +1177,8 @@ impl BigPicture {
                 );
             }
             let profile = UserProfile {
-                image: avatar,
-                has_image: avatar_url.is_some(),
+                image: avatar.clone(),
+                has_image: avatar.is_some() || avatar_url.is_some(),
                 name,
                 friend_code,
                 profile_focus_id: ids::BIG_PICTURE_SIDEBAR_PROFILE_ID,

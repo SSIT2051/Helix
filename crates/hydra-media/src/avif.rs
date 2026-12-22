@@ -278,8 +278,33 @@ struct Nclx {
     full_range_flag: bool,
 }
 
+/// mp4parse's `ImageSpatialExtentsProperty` (`#[repr(C)]`, fields private).
+#[repr(C)]
+struct Ispe {
+    image_width: u32,
+    image_height: u32,
+}
+
+/// The primary item's declared dimensions, read from the container before
+/// dav1d allocates a frame.
+pub fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    let ctx =
+        mp4parse::read_avif(&mut Cursor::new(bytes), mp4parse::ParseStrictness::Normal).ok()?;
+    let ptr = ctx.spatial_extents_ptr().ok()?;
+    if ptr.is_null() {
+        return None;
+    }
+    // SAFETY: `spatial_extents_ptr` points at the `ispe` property inside
+    // `ctx`, which lives until the end of this function; the struct is
+    // `#[repr(C)]` with two `u32` fields.
+    let ispe = unsafe { &*(ptr as *const Ispe) };
+    Some((ispe.image_width, ispe.image_height))
+}
+
 fn decode_av1(data: &[u8]) -> Option<dav1d::Picture> {
-    let mut decoder = dav1d::Decoder::new().ok()?;
+    let mut settings = dav1d::Settings::new();
+    settings.set_frame_size_limit(crate::images::MAX_IMAGE_PIXELS as u32);
+    let mut decoder = dav1d::Decoder::with_settings(&settings).ok()?;
     decoder.send_data(data.to_vec(), None, None, None).ok()?;
     loop {
         match decoder.get_picture() {

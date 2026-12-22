@@ -13,7 +13,7 @@ use gpui::{
 use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::api::ApiError;
 use hydra_core::profile::{self, ImageChange};
-use hydra_core::profile_image::{self, CropError};
+use hydra_core::profile_image::CropError;
 use serde_json::{Map, Value};
 
 use super::ProfilePage;
@@ -139,12 +139,12 @@ impl ProfilePage {
             cx.notify();
         });
         self.edit._subs.push(sub);
-        let url = user
-            .as_ref()
-            .and_then(|u| u.get("profileImageUrl"))
-            .and_then(Value::as_str)
-            .filter(|u| !u.is_empty())
-            .map(str::to_string);
+        let url = super::remote_url(
+            user.as_ref()
+                .and_then(|u| u.get("profileImageUrl"))
+                .and_then(Value::as_str)
+                .filter(|u| !u.is_empty()),
+        );
         self.edit.has_avatar = url.is_some();
         if let Some(url) = url {
             let weak = cx.entity().downgrade();
@@ -260,7 +260,7 @@ impl ProfilePage {
                             let weak = cx.entity().downgrade();
                             let device = (AVATAR_PREVIEW_PX * app::scale()).ceil() as u32;
                             crate::images::load_processed_animated(
-                                path.to_string_lossy().to_string(),
+                                crate::images::local_url(&path),
                                 move |img| {
                                     crate::anim_image::fill(img.into_rgba8(), device, device)
                                 },

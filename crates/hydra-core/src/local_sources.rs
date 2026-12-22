@@ -212,6 +212,22 @@ fn is_stopword(token: &str) -> bool {
 /// that happens to contain one of these still matches: the word is removed
 /// from both sides.
 fn is_noise(token: &str) -> bool {
+    // `MULTi14`, `dlc2`, `cs56908`, `part3`: a tag with its number. `cs` is
+    // a scene group ID only with four or more digits; `CS2` is a game title.
+    for prefix in ["multi", "dlc", "part", "disc"] {
+        if let Some(rest) = token.strip_prefix(prefix)
+            && !rest.is_empty()
+            && rest.chars().all(|c| c.is_ascii_digit())
+        {
+            return true;
+        }
+    }
+    if let Some(rest) = token.strip_prefix("cs")
+        && rest.len() >= 4
+        && rest.chars().all(|c| c.is_ascii_digit())
+    {
+        return true;
+    }
     matches!(
         token,
         "repack"
@@ -316,6 +332,8 @@ fn is_noise(token: &str) -> bool {
             | "manual"
             | "extras"
             | "extra"
+            | "game"
+            | "bundle"
             | "edition"
             | "editions"
             | "goty"
@@ -576,7 +594,12 @@ fn core_tokens(value: &str, game: &[String]) -> Vec<String> {
             continue;
         }
         if is_number(&token) {
-            if next.is_some_and(is_counted_noise) {
+            // A quantity: `1.5 GB` (two tokens), `31 GB`, or `from 31`.
+            if next.is_some_and(is_counted_noise)
+                || (next.is_some_and(is_number)
+                    && raw.get(i + 2).is_some_and(|word| is_counted_noise(word)))
+                || (i > 0 && raw[i - 1] == "from")
+            {
                 continue;
             }
             if token.len() == 4
@@ -1745,7 +1768,9 @@ pub fn add_source(db: &Db, url: &str) -> Result<usize, String> {
         return Err(last_error.unwrap_or_else(|| "the source index is empty".into()));
     }
     if body.contains('<') {
-        add_feed(db, url)?;
+        // A feed link or embedded feed is used as it is; a plain site is
+        // crawled and indexed locally.
+        add_with_body(db, url, &body, CrawlOptions::default())?;
         return Ok(1);
     }
     let feed = parse_body(&body, url)?;
@@ -1759,23 +1784,28 @@ pub fn add_with(db: &Db, url: &str, options: CrawlOptions) -> Result<String, Str
         return Ok(existing);
     }
     let body = get_source(url)?;
+    add_with_body(db, url, &body, options)
+}
+
+/// [`add_with`] for a body already fetched (a source root is checked once).
+fn add_with_body(db: &Db, url: &str, body: &str, options: CrawlOptions) -> Result<String, String> {
     if body.contains('<') {
-        if let Some(feed) = embedded_feed(&body, url) {
+        if let Some(feed) = embedded_feed(body, url) {
             return store_feed(db, url, feed, false, options);
         }
-        if let Some(feed_url) = feed_link(&body, url).or_else(|| well_known_feed(url)) {
+        if let Some(feed_url) = feed_link(body, url).or_else(|| well_known_feed(url)) {
             if let Ok(feed) = fetch(&feed_url) {
                 return store_feed(db, url, feed, false, options);
             }
         }
     }
     let crawl_site = is_root(url) && body.contains('<');
-    let feed = match load(url, crawl_site, Some(&body), options) {
+    let feed = match load(url, crawl_site, Some(body), options) {
         Ok(feed) => feed,
         Err(error) if body.contains('<') && !crawl_site => {
             // A listing page has no download links itself; index the site it
             // belongs to instead of rejecting the URL.
-            crawl(url, Some(&body), options).map_err(|_| error)?
+            crawl(url, Some(body), options).map_err(|_| error)?
         }
         Err(error) => return Err(error),
     };
@@ -2034,8 +2064,24 @@ mod tests {
             "Sonic the Hedgehog 2",
             "Sonic the Hedgehog 2"
         ));
+        assert!(title_matches(
+            "The Witcher 3: Wild Hunt",
+            "The Witcher 3: Wild Hunt - Complete Edition (GOG/Steam v4.00 + All DLCs + Bonus Content, MULTi17) [FitGirl Repack, Selective Download - from 31.7 GB]"
+        ));
+        assert!(title_matches(
+            "Sekiro™: Shadows Die Twice - GOTY Edition",
+            "Sekiro: Shadows Die Twice – Game of the Year Edition – v1.06 + Bonus Content"
+        ));
         assert!(!title_matches("Sonic the Hedgehog", "Sonic the Hedgehog 2"));
         assert!(!title_matches("DOOM", "DOOM Eternal"));
+        assert!(!title_matches(
+            "Blasphemous",
+            "Blasphemous 2: Complete Sacrament Edition"
+        ));
+        assert!(!title_matches("Lies of P", "Lies of P: Overture Bundle"));
+        assert!(title_matches("CS2", "CS2"));
+        assert!(title_matches("CS2", "CS2 v1.0.0.0"));
+        assert!(title_matches("Hollow Knight", "Hollow Knight cs56908"));
     }
 
     #[test]
@@ -2362,6 +2408,38 @@ mod tests {
             CrawlOptions::for_profile(CrawlProfile::Fast),
         )
         .unwrap();
+        let sources: Vec<Value> = db.values(keys::DOWNLOAD_SOURCES).unwrap();
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0]["downloads"][0]["title"], "Game One");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn adding_a_site_root_crawls_it_locally() {
+        let base = serve_site(vec![
+            (
+                "/",
+                r#"<html><head><title>My Site</title></head><body>
+                    <a href="/game/one">Game One</a>
+                </body></html>"#,
+            ),
+            (
+                "/game/one",
+                r#"<html><head><title>Game One</title></head><body>
+                    <h1>Game One</h1>
+                    <a href="https://pixeldrain.com/u/abc">Download</a>
+                </body></html>"#,
+            ),
+        ]);
+        let dir = std::env::temp_dir().join(format!(
+            "helix-source-root-test-{}-{}",
+            std::process::id(),
+            crate::library_actions::now_iso().replace(':', "-")
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Db::open(&dir).unwrap();
+        assert_eq!(add_source(&db, &base).unwrap(), 1);
         let sources: Vec<Value> = db.values(keys::DOWNLOAD_SOURCES).unwrap();
         assert_eq!(sources.len(), 1);
         assert_eq!(sources[0]["downloads"][0]["title"], "Game One");

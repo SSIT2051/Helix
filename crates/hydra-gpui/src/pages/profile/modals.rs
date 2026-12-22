@@ -141,7 +141,7 @@ impl ProfilePage {
             .profile
             .as_ref()
             .and_then(|p| opt_text(p, "profileImageUrl"))
-            .map(str::to_string)
+            .and_then(|url| super::remote_url(Some(url)))
         else {
             return;
         };

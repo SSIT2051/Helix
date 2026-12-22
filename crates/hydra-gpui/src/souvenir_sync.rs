@@ -427,7 +427,7 @@ fn load_previews(generation: u64) {
         for item in &s.items {
             jobs.push((
                 format!("local:{}", item.screenshot_path),
-                item.screenshot_path.clone(),
+                format!("local:{}", item.screenshot_path),
                 184,
             ));
             if let Some(url) = &item.game_icon_url {
@@ -446,10 +446,9 @@ fn load_previews(generation: u64) {
     let scale = app::scale();
     for (key, source, width) in jobs {
         app::loader().run(move |http| {
-            let source: hydra_media::images::Source = if source.starts_with("http") {
-                source.into()
-            } else {
-                std::path::PathBuf::from(source.strip_prefix("local:").unwrap_or(&source)).into()
+            let Some(source) = hydra_media::images::remote_source(&source) else {
+                log::warn!(target: "renderer", "souvenir image refused");
+                return;
             };
             let device = (width as f32 * scale).ceil() as u32;
             let image = hydra_media::images::fetch(http, &source)

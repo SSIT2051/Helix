@@ -2,22 +2,21 @@
 //! notifications bell (with the sidebar's collapsed look: the avatar alone,
 //! the unread count under it).
 
-use std::sync::Arc;
-
 use gpui::{
-    AnyElement, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderImage, Rgba,
+    AnyElement, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     SharedString, Stateful, Styled, div, img, prelude::*, px,
 };
 use hydra_bp_nav::FocusOverrides;
 
 use super::{ease_in_out_200, icon};
+use crate::anim_image::Picture;
 use crate::big_picture::nav::{self, Handler, elements::FocusItem};
 use crate::big_picture::theme;
 use crate::big_picture::theme::rgba8;
 use crate::theme::hex;
 
 pub struct UserProfile {
-    pub image: Option<Arc<RenderImage>>,
+    pub image: Option<Picture>,
     /// The user has a profile image (it may still be loading).
     pub has_image: bool,
     pub name: SharedString,

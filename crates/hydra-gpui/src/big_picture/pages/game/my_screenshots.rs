@@ -297,7 +297,7 @@ pub fn local_tile(
     let path = s.preview_path.clone().unwrap_or_else(|| s.path.clone());
     let art = crate::big_picture::pages::library::art::picture(
         &format!("bp-local-screenshot:{dw}x{dh}:{path}"),
-        &path,
+        &crate::images::local_url(std::path::Path::new(&path)),
         move |image| {
             crate::big_picture::pages::library::art::Made::from(
                 crate::big_picture::pages::library::art::cover_fill(&image, dw, dh),

@@ -20,7 +20,7 @@ use std::time::Instant;
 
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{RenderImage, Window};
-use hydra_media::images::{self as media, Loader, Source};
+use hydra_media::images::{self as media, Loader};
 use hydra_media::video;
 use image::{DynamicImage, Frame, RgbaImage, imageops::FilterType};
 
@@ -276,11 +276,7 @@ fn img_bytes(image: &Picture) -> u64 {
 /// Fetch (disk cache, HTTP, `local:` and plain paths) and decode one image.
 /// Blocking: call from a worker.
 pub(super) fn load(http: &reqwest::blocking::Client, url: &str, recipe: Recipe) -> Option<Img> {
-    let source: Source = match url.strip_prefix("local:") {
-        Some(path) => std::path::PathBuf::from(path).into(),
-        None if url.starts_with("http") => url.to_string().into(),
-        None => std::path::PathBuf::from(url).into(),
-    };
+    let source = hydra_media::images::source(url)?;
     media::fetch(http, &source).and_then(|bytes| decode(&bytes, recipe))
 }
 

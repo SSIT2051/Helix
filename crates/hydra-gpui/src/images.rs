@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{RenderImage, Window};
-use hydra_media::images::{self as media, Loader, Source};
+use hydra_media::images::{self as media, Loader};
 use image::{DynamicImage, Frame, RgbaImage, imageops::FilterType};
 
 use crate::anim_image::{AnimatedImage, Picture};
@@ -237,10 +237,14 @@ impl ImageCache {
                 .or_else(|| key.strip_prefix("anim:"))
                 .or_else(|| key.strip_prefix("disc:"))
                 .unwrap_or(&key);
-            let source: Source = match path.strip_prefix("local:") {
-                Some(path) => std::path::PathBuf::from(path).into(),
-                None if path.starts_with("http") => path.to_string().into(),
-                None => std::path::PathBuf::from(path).into(),
+            let Some(source) = media::source(path) else {
+                log::warn!(target: "renderer", "image: refusing non-http/local source {path}");
+                let _ = tx.unbounded_send(Done {
+                    key,
+                    art: None,
+                    cancelled: false,
+                });
+                return;
             };
             let art = media::fetch(http, &source).and_then(|bytes| match recipe {
                 Recipe::Animated { w, h, fill } => animated_art(&bytes, w, h, fill),
@@ -643,10 +647,9 @@ pub fn load_square(
 ) {
     let device = ((px as f32) * crate::app::scale()).ceil() as u32;
     crate::app::loader().run(move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
+        let Some(source) = media::source(&url) else {
+            log::warn!(target: "renderer", "image: refusing non-http/local source {url}");
+            return;
         };
         let Some(img) = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes))
         else {
@@ -659,9 +662,17 @@ pub fn load_square(
     });
 }
 
+/// A trusted local file as a loader source. Untrusted strings must never be
+/// converted with this; use `media::source` for those.
+pub fn local_url(path: &std::path::Path) -> String {
+    format!("local:{}", path.to_string_lossy())
+}
+
 pub fn warm(url: String) {
     crate::app::loader().run(move |http| {
-        let _ = media::fetch(http, &url.into());
+        if let Some(source) = media::source(&url) {
+            let _ = media::fetch(http, &source);
+        }
     });
 }
 
@@ -673,10 +684,9 @@ pub fn load_square_grayscale(
 ) {
     let device = ((px as f32) * crate::app::scale()).ceil() as u32;
     crate::app::loader().run(move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
+        let Some(source) = media::source(&url) else {
+            log::warn!(target: "renderer", "image: refusing non-http/local source {url}");
+            return;
         };
         let Some(img) = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes))
         else {
@@ -699,10 +709,9 @@ pub fn load_max_width(
     done: impl FnOnce(Arc<RenderImage>, &mut gpui::App) + Send + 'static,
 ) {
     crate::app::loader().run(move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
+        let Some(source) = media::source(&url) else {
+            log::warn!(target: "renderer", "image: refusing non-http/local source {url}");
+            return;
         };
         let Some(img) = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes))
         else {
@@ -739,10 +748,9 @@ pub fn load_processed_result(
     done: impl FnOnce(Option<Arc<RenderImage>>, &mut gpui::App) + Send + 'static,
 ) {
     crate::app::loader().run(move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
+        let Some(source) = media::source(&url) else {
+            log::warn!(target: "renderer", "image: refusing non-http/local source {url}");
+            return;
         };
         let image = media::fetch(http, &source)
             .and_then(|bytes| media::open_bytes(&bytes))
@@ -766,10 +774,9 @@ pub fn load_composed(
         let images = urls
             .into_iter()
             .filter_map(|url| {
-                let source: Source = if url.starts_with("http") {
-                    url.clone().into()
-                } else {
-                    std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
+                let Some(source) = media::source(&url) else {
+                    log::warn!(target: "renderer", "image: refusing non-http/local source {url}");
+                    return None;
                 };
                 let image = media::fetch(http, &source).and_then(|bytes| media::open_bytes(&bytes));
                 if image.is_none() {
@@ -803,10 +810,9 @@ pub fn load_processed_animated_or(
     failed: impl FnOnce(&mut gpui::App) + Send + 'static,
 ) {
     crate::app::loader().run(move |http| {
-        let source: Source = if url.starts_with("http") {
-            url.clone().into()
-        } else {
-            std::path::PathBuf::from(url.strip_prefix("local:").unwrap_or(&url)).into()
+        let Some(source) = media::source(&url) else {
+            log::warn!(target: "renderer", "image: refusing non-http/local source {url}");
+            return;
         };
         let Some(bytes) = media::fetch(http, &source) else {
             log::warn!(target: "renderer", "image: failed to load {url}");

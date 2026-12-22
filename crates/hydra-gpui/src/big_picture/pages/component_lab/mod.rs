@@ -615,7 +615,7 @@ impl ComponentLab {
         }
         .render();
         let profile = UserProfile {
-            image: picture(PROFILE_IMAGE, 48., 48., scale),
+            image: picture(PROFILE_IMAGE, 48., 48., scale).map(crate::anim_image::Picture::Still),
             has_image: true,
             name: "UserProfile".into(),
             friend_code: "HYDRA-2026".into(),

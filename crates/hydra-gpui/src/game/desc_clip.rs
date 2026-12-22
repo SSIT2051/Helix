@@ -19,7 +19,6 @@ use gpui::{
     Window, canvas, div, img, px,
 };
 use hydra_media::clip::{Clip, is_avif_sequence};
-use hydra_media::images::Source;
 
 use super::GamePage;
 use super::media::Img;
@@ -208,12 +207,8 @@ impl DescClips {
         let (key, src) = (key.to_string(), src.to_string());
         let max_width = (width * crate::app::scale()).ceil() as u32;
         crate::app::loader().run(move |http| {
-            let source: Source = match src.strip_prefix("local:") {
-                Some(path) => std::path::PathBuf::from(path).into(),
-                None if src.starts_with("http") => src.clone().into(),
-                None => std::path::PathBuf::from(&src).into(),
-            };
-            let bytes = hydra_media::images::fetch(http, &source);
+            let bytes = hydra_media::images::source(&src)
+                .and_then(|source| hydra_media::images::fetch(http, &source));
             let still = sequence_only && bytes.as_deref().is_some_and(|b| !is_avif_sequence(b));
             crate::ui_thread::invoke(move |cx| {
                 let _ = page.update(cx, |page, cx| {

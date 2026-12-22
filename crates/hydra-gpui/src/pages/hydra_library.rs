@@ -304,18 +304,7 @@ impl HydraLibraryPage {
         let weak = cx.entity().downgrade();
         ui_thread::spawn(
             "hydra-library-add",
-            move || {
-                let db = app::db();
-                match hydra_core::download_sources_add::add(&db, &app::api(), &url, false) {
-                    Ok(_) => Ok(()),
-                    Err(error) => {
-                        log::warn!(
-                            "Hydra API refused the library source, adding it locally: {error}"
-                        );
-                        hydra_core::local_sources::add_feed(&db, &url).map(|_| ())
-                    }
-                }
-            },
+            move || hydra_core::local_sources::add_source(&app::db(), &url).map(|_| ()),
             move |result, cx| {
                 let _ = weak.update(cx, |page, cx| {
                     page.busy_add = None;

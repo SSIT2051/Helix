@@ -347,7 +347,8 @@ fn pick_variant(variants: &serde_json::Map<String, Value>, target: f32) -> Optio
     Some(format!("{base}/w{width}.webp"))
 }
 
-/// URLs pass through, Windows/Unix paths become `local:`.
+/// URLs pass through; only explicit `local:` paths are local. A bare
+/// filesystem path is rejected so an API field cannot read the disk.
 pub fn resolve_source(url: &str) -> String {
     let trimmed = url.trim();
     if trimmed.starts_with("http://")
@@ -356,17 +357,16 @@ pub fn resolve_source(url: &str) -> String {
     {
         return trimmed.to_string();
     }
-    if let Some(path) = trimmed.strip_prefix("local:") {
-        return format!("local:{}", path.replace('\\', "/"));
-    }
-    let normalized = trimmed.replace('\\', "/");
-    let bytes = normalized.as_bytes();
-    if (bytes.len() > 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/')
-        || normalized.starts_with('/')
-    {
-        return format!("local:{normalized}");
-    }
-    normalized
+    trimmed
+        .strip_prefix("local:")
+        .map(|path| format!("local:{}", path.replace('\\', "/")))
+        .unwrap_or_default()
+}
+
+/// A catalogue field: only an http(s) URL, so a remote record cannot
+/// point the loader at a local file.
+fn remote(url: Option<&str>) -> Option<&str> {
+    url.filter(|u| u.starts_with("http://") || u.starts_with("https://") || u.starts_with("data:"))
 }
 
 /// plan_for, for the grid and compact views. `failed` holds originals whose
@@ -406,8 +406,14 @@ pub fn plan_for(
     // HYDRA_DEV_ANIMATED_COVER=<url or path>: every card (grid and large) shows this
     // (animated) cover, to check the hover playback
     if let Ok(dev) = std::env::var("HYDRA_DEV_ANIMATED_COVER") {
+        let resolved = resolve_source(&dev);
+        let load_url = if resolved.is_empty() {
+            crate::images::local_url(std::path::Path::new(&dev))
+        } else {
+            resolved
+        };
         return Plan {
-            load_url: resolve_source(&dev),
+            load_url,
             thumb_hash: None,
             mode: ArtMode::Cover,
             animated: crate::images::is_animated_candidate(&dev),
@@ -445,17 +451,17 @@ fn art_candidates<'a>(
     let mut candidates: Vec<(Option<&str>, bool)> = Vec::new();
     if large {
         candidates.push((game.str("customHeroImageUrl"), true));
-        candidates.push((game.str("libraryHeroImageUrl"), selected("hero")));
+        candidates.push((remote(game.str("libraryHeroImageUrl")), selected("hero")));
         if !classics {
             candidates.push((game.str("customCoverImageUrl"), true));
-            candidates.push((game.str("coverImageUrl"), selected("grid")));
+            candidates.push((remote(game.str("coverImageUrl")), selected("grid")));
         }
     } else {
         candidates.push((game.str("customCoverImageUrl"), true));
-        candidates.push((game.str("coverImageUrl"), selected("grid")));
+        candidates.push((remote(game.str("coverImageUrl")), selected("grid")));
     }
-    candidates.push((game.str("libraryImageUrl"), false));
-    candidates.push((game.str("iconUrl"), false));
+    candidates.push((remote(game.str("libraryImageUrl")), false));
+    candidates.push((remote(game.str("iconUrl")), false));
     candidates
         .into_iter()
         .filter_map(|(url, chosen)| url.filter(|u| !u.trim().is_empty()).map(|u| (u, chosen)))
@@ -477,9 +483,9 @@ pub fn logo_raw(group: &Presentation) -> Option<&str> {
     group
         .game
         .str("customLogoImageUrl")
-        .or_else(|| group.game.str("logoImageUrl"))
         .filter(|l| !l.trim().is_empty())
         .map(str::trim)
+        .or_else(|| remote(group.game.str("logoImageUrl")).map(str::trim))
 }
 
 /// The large card's logo: the resized copy at 400px (density-aware), else the original.
@@ -787,11 +793,11 @@ pub fn sidebar_icon_url(group: &Presentation) -> Option<String> {
     let url = if game.shop() == "custom" {
         game.str("libraryImageUrl")
             .filter(|u| !u.is_empty())
-            .or_else(|| game.str("iconUrl"))
+            .or_else(|| remote(game.str("iconUrl")))
     } else {
         game.str("customIconUrl")
             .filter(|u| !u.is_empty())
-            .or_else(|| game.str("iconUrl"))
+            .or_else(|| remote(game.str("iconUrl")))
     };
     url.filter(|u| !u.trim().is_empty())
         .map(|u| u.trim().to_string())

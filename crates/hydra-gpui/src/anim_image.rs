@@ -201,11 +201,16 @@ impl AnimatedImage {
             return None;
         }
         // the least busy decoder thread, by the source pixels it decodes
-        let load = image::ImageReader::new(Cursor::new(bytes))
+        let dimensions = image::ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()
             .ok()
-            .and_then(|r| r.into_dimensions().ok())
-            .map_or(1, |(w, h)| u64::from(w) * u64::from(h));
+            .and_then(|r| r.into_dimensions().ok());
+        if let Some((width, height)) = dimensions
+            && !hydra_media::images::dimensions_ok(width, height)
+        {
+            return None;
+        }
+        let load = dimensions.map_or(1, |(w, h)| u64::from(w) * u64::from(h));
         let thread = (0..threads())
             .min_by_key(|&t| LOAD[t].load(Ordering::Relaxed))
             .unwrap_or(0);

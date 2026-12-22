@@ -193,19 +193,10 @@ impl ProfilePage {
         if revision != self.customization_revision {
             self.customization = crate::services::profile_customization::load();
             self.customization_revision = revision;
+            self.load_custom_media(cx);
         }
-        let custom_avatar = self
-            .customization
-            .avatar
-            .as_ref()
-            .and_then(crate::services::profile_customization::asset_path)
-            .map(|path| SharedString::from(path.to_string_lossy()));
-        let custom_banner = self
-            .customization
-            .banner
-            .as_ref()
-            .and_then(crate::services::profile_customization::asset_path)
-            .map(|path| SharedString::from(path.to_string_lossy()));
+        let custom_avatar = self.custom_avatar.clone();
+        let custom_banner = self.custom_banner.clone();
         let custom_decoration = self
             .customization
             .decoration

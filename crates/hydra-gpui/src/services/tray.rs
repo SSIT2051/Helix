@@ -174,11 +174,7 @@ mod imp {
         if let Some(icon) = ICONS.lock().unwrap_or_else(|e| e.into_inner()).get(url) {
             return icon.clone();
         }
-        let source: hydra_media::images::Source = match url.strip_prefix("local:") {
-            Some(path) => std::path::PathBuf::from(path).into(),
-            None if url.starts_with("http") => url.to_string().into(),
-            None => std::path::PathBuf::from(url).into(),
-        };
+        let source = hydra_media::images::source(url)?;
         let icon = hydra_media::images::fetch(http, &source)
             .and_then(|bytes| hydra_media::images::open_bytes(&bytes))
             .map(|img| {

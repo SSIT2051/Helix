@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{RenderImage, Window};
-use hydra_media::images::{self as media, Source};
+use hydra_media::images as media;
 use image::imageops::FilterType;
 
 /// The fade-in, in milliseconds.
@@ -222,10 +222,11 @@ pub fn load(
     done: impl FnOnce(String, Option<(Arc<RenderImage>, (u32, u32))>, &mut gpui::App) + Send + 'static,
 ) {
     crate::app::loader().run(move |http| {
-        let source: Source = match job.url.strip_prefix("local:") {
-            Some(path) => std::path::PathBuf::from(path).into(),
-            None if job.url.starts_with("http") => job.url.clone().into(),
-            None => std::path::PathBuf::from(&job.url).into(),
+        let Some(source) = media::source(&job.url) else {
+            log::warn!(target: "renderer", "screenshot image refused: {}", job.url);
+            let key = job.key;
+            crate::ui_thread::invoke(move |cx| done(key, None, cx));
+            return;
         };
         let result = media::fetch(http, &source)
             .and_then(|bytes| media::open_bytes(&bytes))

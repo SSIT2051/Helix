@@ -125,10 +125,9 @@ impl ChatWindow {
             });
             return None;
         }
-        let source: media::Source = if src.starts_with("http") {
-            src.to_string().into()
-        } else {
-            std::path::PathBuf::from(src).into()
+        let Some(source) = media::remote_source(&src) else {
+            log::warn!(target: "renderer", "chat image refused: {src}");
+            return None;
         };
         app::loader().run(move |http| {
             let Some(decoded) =
